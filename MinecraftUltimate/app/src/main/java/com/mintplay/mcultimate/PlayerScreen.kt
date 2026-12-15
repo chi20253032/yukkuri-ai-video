@@ -58,6 +58,7 @@ fun PlayerScreen(episode: Episode, tv: Boolean, onBack: () -> Unit) {
     val playFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
     val isPlayer = !episode.isSound
+    fun poke() { lastInput = System.currentTimeMillis(); showUi = true }
 
     DisposableEffect(Unit) { onDispose { tts.shutdown(); webRef?.destroy() } }
 
@@ -72,9 +73,9 @@ fun PlayerScreen(episode: Episode, tv: Boolean, onBack: () -> Unit) {
         }
     }
     LaunchedEffect(toast) { if (toast != null) { delay(900); toast = null } }
+    LaunchedEffect(st.ready) { if (st.ready && isPlayer) { poke(); delay(100); runCatching { playFocus.requestFocus() } } }
     LaunchedEffect(showUi) { if (showUi && isPlayer) runCatching { playFocus.requestFocus() } else runCatching { rootFocus.requestFocus() } }
 
-    fun poke() { lastInput = System.currentTimeMillis(); showUi = true }
     fun primary() { val b = bridge ?: return; if (!st.ready) b.load() else b.togglePlay() }
 
     Box(
@@ -110,9 +111,10 @@ fun PlayerScreen(episode: Episode, tv: Boolean, onBack: () -> Unit) {
                     .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(c)).build()
                 WebView(c).apply {
                     setBackgroundColor(AColor.BLACK)
-                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
                     isFocusable = !isPlayer
                     isFocusableInTouchMode = !isPlayer
+                    // Player pages are driven only by the native controls: never let a tap reach the page's own buttons.
+                    if (isPlayer) setOnTouchListener { _, _ -> true }
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.mediaPlaybackRequiresUserGesture = false
@@ -170,6 +172,7 @@ fun PlayerScreen(episode: Episode, tv: Boolean, onBack: () -> Unit) {
 private fun TopBar(ep: Episode, onBack: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
+            .blockTouches()
             .background(Brush.verticalGradient(listOf(Color(0xE0070A0D), Color.Transparent)))
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -186,7 +189,7 @@ private fun TopBar(ep: Episode, onBack: () -> Unit) {
 private fun Gate(ep: Episode, st: PlayerState, tv: Boolean, onLoad: () -> Unit) {
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(300); runCatching { fr.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color(0xD9070A0D)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color(0xD9070A0D)).blockTouches(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 520.dp).fillMaxWidth(.86f).background(Palette.solid).border(1.dp, Palette.line).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -215,6 +218,7 @@ private fun ControlBar(
 ) {
     Column(
         Modifier.fillMaxWidth()
+            .blockTouches()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE070A0D))))
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .padding(horizontal = if (tv) 48.dp else 16.dp, vertical = if (tv) 24.dp else 12.dp)
@@ -273,7 +277,7 @@ private fun ChapterSheet(list: List<Pair<Float, String>>, now: Float, onPick: (F
     LaunchedEffect(Unit) { delay(50); runCatching { fr.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(onClick = onClose), contentAlignment = Alignment.CenterEnd) {
         LazyColumn(
-            Modifier.fillMaxHeight().widthIn(max = 420.dp).fillMaxWidth(.5f).background(Palette.solid).padding(16.dp),
+            Modifier.fillMaxHeight().widthIn(max = 420.dp).fillMaxWidth(.5f).background(Palette.solid).blockTouches().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item { Text("チャプター", color = Palette.dim, fontFamily = FontFamily.Monospace, fontSize = 12.sp, letterSpacing = 3.sp) }
@@ -304,5 +308,14 @@ fun Btn(
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = fg, fontSize = 14.sp, fontWeight = if (primary) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/** Swallows every touch that no child handled, so overlays never leak taps to what is underneath. */
+fun Modifier.blockTouches(): Modifier = this.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final).changes.forEach { it.consume() }
+        }
     }
 }

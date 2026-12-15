@@ -1,7 +1,7 @@
 name: Android Build & Release
 on:
   push:
-    branches: ['**']
+    branches: [main]
     paths: ['MinecraftUltimate/**', '.github/workflows/android-release.yml']
   workflow_dispatch:
 permissions:

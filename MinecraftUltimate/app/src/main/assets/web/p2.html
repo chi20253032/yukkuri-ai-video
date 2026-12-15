@@ -868,7 +868,7 @@ function __gfxTick(){
 }
 function fitSize(){
   var w=Math.max(2,stage.clientWidth),h=Math.max(2,stage.clientHeight);
-  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+  var ep=Math.min(PR,2048/w,2048/h);renderer.setPixelRatio(ep);renderer.setSize(w,h,false);try{var gl=renderer.getContext();if(gl.drawingBufferWidth<Math.floor(w*ep)-1||gl.drawingBufferHeight<Math.floor(h*ep)-1){ep=Math.min(gl.drawingBufferWidth/w,gl.drawingBufferHeight/h)*.98;renderer.setPixelRatio(ep);renderer.setSize(w,h,false);}}catch(e){}camera.aspect=w/h;camera.updateProjectionMatrix();
 }
 
 /* =====================================================================
