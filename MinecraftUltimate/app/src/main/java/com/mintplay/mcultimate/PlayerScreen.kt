@@ -131,6 +131,11 @@ fun PlayerScreen(episode: Episode, tv: Boolean, onBack: () -> Unit) {
                             bridge = br
                         }
                     }
+                    // Whenever the view is resized (bars hidden, rotation), make the page re-measure its 3D stage.
+                    addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or_, ob ->
+                        if (r - l != or_ - ol || b - t != ob - ot)
+                            (v as WebView).evaluateJavascript("window.dispatchEvent(new Event('resize'))", null)
+                    }
                     loadUrl(HOST + episode.asset)
                     webRef = this
                 }
