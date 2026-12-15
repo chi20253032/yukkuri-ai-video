@@ -1,0 +1,416 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script src="tts-polyfill.js"></script></head><body style="margin:0;background:#070a0d">
+<title>Minecraft Ultimate BGM集</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=JetBrains+Mono:wght@400;500&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<style>
+/* Layout: a jukebox. Left, the track list grouped by scene. Right, the now-playing deck with a live spectrum. Single dark look, as in the series. */
+:root{
+  --void:#05060c; --panel:#0d1120; --raise:#151b30; --ink:#eef1fa; --dim:#93a0bd; --line:#262c42;
+  --ember:#ff9a52; --ion:#62d0ff; --grass:#8ee060;
+  --f-hud:'DotGothic16','Hiragino Sans','Yu Gothic',monospace;
+  --f-body:'Zen Kaku Gothic New','Hiragino Sans','Yu Gothic',sans-serif;
+  --f-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--void);color:var(--ink);font:500 14px/1.5 var(--f-body);margin:0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 32px}
+.wrap{max-width:1100px;margin-inline:auto;display:grid;gap:20px}
+header h1{margin:0;font:400 clamp(22px,5vw,34px)/1.2 var(--f-hud);letter-spacing:.12em;text-wrap:balance}
+header h1 b{color:var(--grass);font-weight:400}
+header p{margin:6px 0 0;color:var(--dim);font-size:13px;max-width:60ch}
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px;align-items:start}
+@media(max-width:820px){.main{grid-template-columns:minmax(0,1fr)}.deck{order:-1;position:static!important}}
+.list{display:grid;gap:18px}
+.grp h2{margin:0 0 8px;font:400 12px var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.grp ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.trk{width:100%;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;
+  background:var(--panel);border:1px solid var(--line);color:var(--ink);padding:10px 12px;min-height:56px;cursor:pointer;font:inherit}
+.trk:hover{border-color:#3a4366}
+.trk:focus-visible,.btn:focus-visible,.chip:focus-visible{outline:2px solid var(--ion);outline-offset:2px}
+.trk .sw{width:34px;height:34px;display:grid;place-items:center;font:400 13px var(--f-mono);color:#07090f}
+.trk .nm{display:block;font-size:15px}
+.trk .ds{display:block;color:var(--dim);font-size:12px;overflow-wrap:anywhere}
+.trk .bp{font:400 11px var(--f-mono);color:var(--dim);white-space:nowrap}
+.trk[aria-current="true"]{background:var(--raise);border-color:var(--ember)}
+.deck{position:sticky;top:16px;background:var(--panel);border:1px solid var(--line);padding:18px;display:grid;gap:14px}
+.eq{width:100%;height:150px;display:block;background:#070913;border:1px solid var(--line)}
+.np small{display:block;font:400 11px var(--f-mono);letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.np h3{margin:2px 0 4px;font:400 clamp(20px,4vw,26px)/1.25 var(--f-hud);letter-spacing:.06em}
+.np p{margin:0;color:var(--dim);font-size:13px}
+.bar{height:6px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ion)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{font:500 14px var(--f-body);color:var(--ink);background:var(--raise);border:1px solid var(--line);min-height:44px;min-width:44px;padding:0 16px;cursor:pointer}
+.btn:hover{border-color:#3a4366}
+.btn.go{background:var(--ember);border-color:var(--ember);color:#07090f;min-width:112px;letter-spacing:.04em}
+.chip{font:400 12px var(--f-mono);background:transparent;color:var(--dim);border:1px solid var(--line);min-height:36px;padding:0 12px;cursor:pointer}
+.chip[aria-pressed="true"]{color:#07090f;background:var(--ion);border-color:var(--ion)}
+.vol{display:flex;align-items:center;gap:10px;flex:1;min-width:150px}
+.vol label{font:400 12px var(--f-mono);color:var(--dim)}
+input[type=range]{flex:1;min-width:0;accent-color:var(--ember)}
+.lp{font:400 12px var(--f-mono);color:var(--dim)}
+
+/* ===== Minecraft Ultimate — unified shell (library, players, BGM) ===== */
+:root{
+  --void:#070a0d; --solid:#0e1418; --raise:#151d22; --line:#23313a; --line2:#34464f;
+  --ink:#eef3ee; --dim:#8fa3a2; --grass:#8ee060; --grass-d:#5fae3a; --ember:#ffb25a; --ion:#62d0ff; --hp:#ff4d5e; --gold:#ffd25a; --void-purple:#b07cff;
+  --f-hud:'DotGothic16','Hiragino Sans','Yu Gothic',monospace;
+  --f-body:'Zen Kaku Gothic New','Hiragino Sans','Yu Gothic',sans-serif;
+  --f-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+body{background:var(--void)!important;color:var(--ink)}
+/* header: same on every screen */
+.mu-top{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;min-height:44px;padding-block:6px;border-bottom:1px solid var(--line)}
+.mu-brand{font:400 14px var(--f-hud);letter-spacing:.16em;white-space:nowrap;color:var(--ink);text-decoration:none}
+.mu-brand b{color:var(--grass);font-weight:400}
+.mu-chip{font:500 11px var(--f-mono);letter-spacing:.14em;color:#08100a;background:var(--grass);padding:3px 8px;white-space:nowrap}
+.mu-chip.alt{background:var(--ion)}
+.mu-title{font:700 15px var(--f-body);letter-spacing:.04em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 140px}
+.mu-meta{font:400 11px var(--f-mono);color:var(--dim);letter-spacing:.03em;flex:1 1 100%;order:9}
+.mu-back{font:500 13px var(--f-body);color:var(--ink);background:var(--raise);border:1px solid var(--line2);min-height:36px;padding:0 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.mu-back:hover{border-color:var(--grass)}
+.mu-back:focus-visible,.mu-btn:focus-visible{outline:2px solid var(--ion);outline-offset:2px}
+.mu-btn{font:700 14px var(--f-body);letter-spacing:.06em;color:#08100a;background:var(--grass);border:0;min-height:44px;padding:0 20px;cursor:pointer;box-shadow:inset 0 -4px 0 var(--grass-d)}
+.mu-btn:hover{filter:brightness(1.08)}
+.mu-btn:disabled{opacity:.55;cursor:default}
+
+.wrap{gap:16px!important}
+.mu-intro p{margin:0;color:var(--dim);font-size:13px;max-width:60ch}
+.trk[aria-current="true"]{border-color:var(--grass)!important}
+.btn.go{background:var(--grass)!important;border-color:var(--grass)!important;box-shadow:inset 0 -4px 0 var(--grass-d)}
+.chip[aria-pressed="true"]{background:var(--grass)!important;border-color:var(--grass)!important}
+input[type=range]{accent-color:var(--grass)!important}
+.bar i{background:var(--grass)!important}
+/* ---- TV / 10-foot layout (same renderer, same quality) ---- */
+html.tv body{padding-inline:0!important}
+html.tv #player{max-width:none!important;padding:3.5vh 4vw!important;gap:1.2vh!important}
+html.tv .mu-top{min-height:6vh;font-size:1.4em}
+html.tv .mu-brand{font-size:clamp(16px,1.5vw,30px)}
+html.tv .mu-title{font-size:clamp(18px,1.7vw,34px)}
+html.tv .mu-chip{font-size:clamp(12px,1.1vw,22px);padding:.35em .7em}
+html.tv .mu-meta{font-size:clamp(12px,1vw,20px)}
+html.tv .mu-back{font-size:clamp(14px,1.3vw,26px);min-height:5vh;padding:0 1.2em}
+html.tv #sub strong{font-size:clamp(24px,3.6cqw,64px)!important}
+html.tv #sub{bottom:clamp(90px,17cqh,260px)!important;width:min(84%,1800px)!important}
+html.tv #obj,html.tv #craft,html.tv #toasts{font-size:clamp(13px,1.6cqw,28px)!important}
+html.tv #obj{left:3cqw!important;top:4cqh!important}
+html.tv #mini{right:3cqw!important;top:4cqh!important;width:clamp(110px,13cqw,260px)!important;height:clamp(110px,13cqw,260px)!important}
+html.tv #minil{right:3cqw!important;top:calc(4cqh + clamp(110px,13cqw,260px) + 6px)!important;font-size:clamp(11px,1cqw,20px)!important}
+html.tv #clock{top:4cqh!important;font-size:clamp(14px,1.7cqw,30px)!important}
+html.tv #hot{bottom:3cqh!important}
+html.tv .bar{padding:1vh 1vw!important;gap:1vh 1vw!important;transition:opacity .35s,transform .35s}
+html.tv .bar button,html.tv .bar select{font-size:clamp(14px,1.2vw,26px)!important;min-height:clamp(44px,5.4vh,96px)!important;padding:0 1.1em!important}
+html.tv .time{font-size:clamp(14px,1.2vw,26px)!important}
+html.tv .scrub{height:clamp(32px,4vh,64px)!important}
+html.tv #seek::-webkit-slider-thumb{width:22px;height:22px;margin-top:-10px}
+html.tv.tv-idle .bar{opacity:0;transform:translateY(40%);pointer-events:none}
+html.tv.tv-idle .mu-top{opacity:0;transition:opacity .35s}
+html.tv .gbox{width:min(900px,70vw)!important;padding:4vh 3vw!important}
+html.tv .gbox h2{font-size:clamp(28px,3vw,60px)!important}
+html.tv .gbox .gdesc,html.tv .gbox p{font-size:clamp(16px,1.4vw,28px)!important}
+html.tv #load{min-height:clamp(52px,7vh,110px)!important;font-size:clamp(18px,1.6vw,32px)!important}
+html.tv :focus-visible,html.tv .tv-focus{outline:4px solid var(--gold,#ffd25a)!important;outline-offset:4px!important;box-shadow:0 0 0 8px rgba(255,210,90,.25)!important}
+#tvhint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:400 clamp(16px,1.6vw,30px) var(--f-hud,monospace);background:rgba(7,10,13,.8);border:1px solid var(--line2,#34464f);padding:.6em 1.2em;color:var(--ink,#eef3ee);opacity:0;transition:opacity .25s;pointer-events:none;z-index:60;white-space:nowrap}
+#tvhint.on{opacity:1}
+html.tv .bar select{max-width:none!important;min-width:9em}
+html.tv .sum,html.tv h2.sec,html.tv .len,html.tv .foot{font-size:clamp(13px,1vw,22px)!important}
+html.tv .hero p{font-size:clamp(16px,1.3vw,28px);max-width:70ch}
+html.tv #rec{top:calc(4cqh + clamp(30px,3.6cqw,56px))!important;font-size:clamp(11px,1cqw,20px)!important}
+
+html.tv .wrap{max-width:min(1700px,90vw)!important}
+html.tv body{padding-left:5vw!important;padding-right:5vw!important;font-size:clamp(15px,1.2vw,26px)}
+html.tv .trk{min-height:clamp(60px,7vh,110px)}
+html.tv .trk .nm{font-size:clamp(16px,1.4vw,30px)}
+html.tv .btn,html.tv .chip,html.tv select{min-height:clamp(48px,5.5vh,96px);font-size:clamp(14px,1.2vw,26px)}
+html.tv .eq{height:clamp(150px,22vh,360px)}
+</style>
+
+<div class="wrap">
+  <header class="mu-top"><span id="mu-backslot"></span><span class="mu-brand">MINECRAFT <b>ULTIMATE</b></span><span class="mu-chip alt">BGM</span><span class="mu-title">BGM集</span></header>
+  <header class="mu-intro">
+    <p>実況シリーズで使っている曲をすべて収録しました。音はこのページの中で合成するので、読み込み待ちはありません。曲を選ぶとすぐ流れます。</p>
+  </header>
+  <div class="main">
+    <div class="list" id="list"></div>
+    <section class="deck" aria-label="再生中">
+      <canvas class="eq" id="eq" width="640" height="150"></canvas>
+      <div class="np"><small id="npg">STANDBY</small><h3 id="npn">曲を選んでください</h3><p id="npd">左のリストをタップすると再生が始まります。</p></div>
+      <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+      <div class="row">
+        <button class="btn" id="prev" type="button" aria-label="前の曲">◀◀</button>
+        <button class="btn go" id="play" type="button">再生</button>
+        <button class="btn" id="next" type="button" aria-label="次の曲">▶▶</button>
+        <span class="lp" id="lp"></span>
+      </div>
+      <div class="row">
+        <button class="chip" id="auto" type="button" aria-pressed="true">連続再生 ON</button>
+        <button class="chip" id="shuf" type="button" aria-pressed="false">シャッフル OFF</button>
+        <div class="vol"><label for="vol">音量</label><input id="vol" type="range" min="0" max="100" value="70"></div>
+      </div>
+      <div class="row" id="dlrow" hidden>
+        <label class="lp" for="dlloops">ループ数</label>
+        <select id="dlloops" class="chip"><option value="1">1回</option><option value="2">2回</option><option value="3" selected>3回</option><option value="5">5回</option></select>
+        <button class="btn" id="dl" type="button">この曲をWAVで保存</button>
+        <span class="lp" id="dlmsg" role="status"></span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* ---- track definitions (same generator parameters the videos use) ---- */
+var TRACKS=[
+ {id:'calm',g:'拠点・日常',n:'のどかな拠点',d:'畑と家のまわりを歩くときの、やわらかい曲。',c:'#8ee060',m:{bpm:76,roots:[48,45,41,43],sc:[0,2,4,7,9],arp:[4,-1,6,-1,7,-1,6,-1,5,-1,4,-1,2,-1,-1,-1],oct:12,wave:'triangle',g:.17,bass:.2,perc:0}},
+ {id:'build',g:'拠点・日常',n:'建築タイム',d:'ブロックを積むテンポのいい曲。',c:'#ffd25a',m:{bpm:92,roots:[48,43,45,41],sc:[0,2,4,7,9],arp:[0,3,5,3,7,5,3,5,0,4,6,4,8,6,4,3],oct:12,wave:'triangle',g:.15,bass:.22,perc:0}},
+ {id:'soar',g:'拠点・日常',n:'空へ',d:'エリトラで滑空する、広がりのある曲。',c:'#62d0ff',m:{bpm:98,roots:[45,41,48,43],sc:[0,2,4,7,9],arp:[0,2,4,6,7,9,7,6,4,2,4,6,9,11,9,7],oct:12,wave:'triangle',g:.16,bass:.22,perc:0}},
+ {id:'wonder',g:'探検',n:'ふしぎな景色',d:'見たことのない場所に着いたときの、きらめく曲。',c:'#b8a0ff',m:{bpm:84,roots:[45,41,48,43],sc:[0,2,4,7,9],arp:[0,2,4,6,8,6,4,2,1,3,5,7,9,7,5,3],oct:24,wave:'sine',g:.17,bass:.2,perc:0}},
+ {id:'cave',g:'探検',n:'洞窟の奥',d:'低く沈む、静かな緊張感。',c:'#7a8aa8',m:{bpm:58,roots:[36,34,32,34],sc:[0,3,5,7,10],arp:[-1,-1,5,-1,-1,-1,7,-1,-1,3,-1,-1,-1,-1,-1,-1],oct:24,wave:'sine',g:.2,bass:.26,perc:0}},
+ {id:'night',g:'探検',n:'夜の見張り',d:'暗い草原と、ゆっくりした不安。',c:'#5a6ac0',m:{bpm:66,roots:[38,38,34,36],sc:[0,3,5,7,10],arp:[0,-1,-1,2,-1,-1,4,-1,-1,2,-1,-1,-1,-1,-1,-1],oct:12,wave:'triangle',g:.15,bass:.3,perc:0}},
+ {id:'ender',g:'探検',n:'エンドの静寂',d:'黒い空と紫の霧。音が少ない曲。',c:'#c070ff',m:{bpm:52,roots:[36,34,31,33],sc:[0,2,3,7,8],arp:[0,-1,-1,-1,4,-1,-1,-1,2,-1,-1,-1,-1,-1,-1,-1],oct:24,wave:'sine',g:.17,bass:.3,perc:0}},
+ {id:'battle',g:'戦闘',n:'戦いの時間',d:'モブとの戦闘用。ドラムが入ります。',c:'#ff6a4a',m:{bpm:132,roots:[38,41,36,43],sc:[0,3,5,7,10],arp:[0,2,4,2,5,4,2,0,0,2,4,2,6,5,4,2],oct:12,wave:'sawtooth',g:.06,bass:.3,perc:1}},
+ {id:'boss',g:'戦闘',n:'ボス戦',d:'もっとも重いビート。ウィザーやウォーデン向け。',c:'#ff2a4a',m:{bpm:144,roots:[33,33,36,31],sc:[0,3,5,6,7],arp:[0,0,2,0,4,0,2,0,0,0,2,0,5,4,2,0],oct:12,wave:'sawtooth',g:.07,bass:.38,perc:2}},
+ {id:'victory',g:'戦闘',n:'勝利のファンファーレ',d:'ボスを倒したあとの、明るい曲。',c:'#ffe27a',m:{bpm:104,roots:[48,53,55,48],sc:[0,2,4,7,9],arp:[0,2,4,7,9,7,4,2,5,7,9,10,12,10,9,7],oct:12,wave:'triangle',g:.2,bass:.24,perc:0}},
+ {id:'ocean',g:'パート5 新曲',n:'青の底',d:'サンゴ礁と海底神殿のための、ゆれる水の曲。',c:'#4ad0c0',m:{bpm:70,roots:[45,41,43,40],sc:[0,2,4,7,9],arp:[0,4,2,6,4,8,6,9,7,5,6,4,3,1,2,-1],oct:24,wave:'sine',g:.17,bass:.22,perc:0}},
+ {id:'mansion',g:'パート5 新曲',n:'洋館の廊下',d:'まばらな音で歩く、暗い森の屋敷。',c:'#b8863a',m:{bpm:60,roots:[38,36,34,33],sc:[0,3,5,7,10],arp:[0,-1,-1,3,-1,2,-1,-1,5,-1,-1,3,-1,-1,2,-1],oct:12,wave:'triangle',g:.16,bass:.28,perc:0}},
+ {id:'deep',g:'パート5 新曲',n:'深淵の都',d:'古代都市の静けさ。息をひそめて聴く曲。',c:'#2fb7b0',m:{bpm:46,roots:[31,29,27,29],sc:[0,2,3,7,8],arp:[-1,-1,-1,0,-1,-1,-1,-1,-1,4,-1,-1,-1,-1,2,-1],oct:24,wave:'sine',g:.19,bass:.34,perc:0}},
+ {id:'race',g:'パート5 新曲',n:'リングレース',d:'リングをくぐって加速する、速い曲。',c:'#a0f0ff',m:{bpm:126,roots:[45,41,48,43],sc:[0,2,4,7,9],arp:[0,2,4,7,9,7,4,9,11,9,7,4,6,9,12,9],oct:12,wave:'sawtooth',g:.05,bass:.26,perc:1}},
+ {id:'gate',g:'パート6 予告',n:'深淵の門',d:'門の向こうから聞こえる、次回のテーマ曲（試作）。',c:'#b07cff',m:{bpm:50,roots:[30,32,29,27],sc:[0,1,5,7,8],arp:[0,-1,7,-1,-1,5,-1,-1,8,-1,6,-1,-1,-1,4,-1],oct:24,wave:'sine',g:.18,bass:.36,perc:0}}
+];
+function $(i){return document.getElementById(i);}
+var AC=null,master,musicBus,sfxBus,analyser,noiseBuf,cur=-1,playing=false,timer=null,step=0,nextT=0,loopCount=0,t0=0,loopsPerTrack=3,auto=true,shuf=false;
+function mtof(m){return 440*Math.pow(2,(m-69)/12);}
+function initAudio(){
+  if(AC)return;
+  AC=new (window.AudioContext||window.webkitAudioContext)();
+  var comp=AC.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;
+  master=AC.createGain();master.gain.value=.7*.85;
+  analyser=AC.createAnalyser();analyser.fftSize=256;analyser.smoothingTimeConstant=.8;
+  comp.connect(analyser);analyser.connect(master);master.connect(AC.destination);
+  sfxBus=AC.createGain();sfxBus.connect(comp);
+  musicBus=AC.createGain();musicBus.connect(comp);
+  var dl=AC.createDelay(1);dl.delayTime.value=.3;var fb=AC.createGain();fb.gain.value=.34;var wet=AC.createGain();wet.gain.value=.3;
+  var lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;
+  musicBus.connect(dl);dl.connect(lp);lp.connect(fb);fb.connect(dl);lp.connect(wet);wet.connect(comp);
+  noiseBuf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);var d=noiseBuf.getChannelData(0);for(var i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+}
+function tone(f,t,dur,type,g,bus,f2){
+  var o=AC.createOscillator(),e=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g,t+.012);e.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(e);e.connect(bus||musicBus);o.start(t);o.stop(t+dur+.05);
+}
+function noise(t,dur,g,type,f0,f1){
+  var s=AC.createBufferSource();s.buffer=noiseBuf;s.loop=true;
+  var fl=AC.createBiquadFilter();fl.type=type;fl.frequency.setValueAtTime(f0,t);if(f1)fl.frequency.exponentialRampToValueAtTime(f1,t+dur);
+  var e=AC.createGain();e.gain.setValueAtTime(g,t);e.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  s.connect(fl);fl.connect(e);e.connect(sfxBus);s.start(t,Math.random());s.stop(t+dur+.05);
+}
+function scheduleStep(md,st,t,sd){
+  var s=st%16,bar=Math.floor(st/8)%4,root=md.roots[bar],d=md.arp[s];
+  if(d>=0){var semi=md.sc[d%5]+12*Math.floor(d/5);tone(mtof(root+md.oct+semi),t,sd*2.4,md.wave,md.g);}
+  if(st%8===0)tone(mtof(root),t,sd*7.5,'sine',md.bass);
+  if(md.perc){
+    if(st%4===0)tone(150,t,.16,'sine',.55,sfxBus,42);
+    if(st%8===4)noise(t,.14,.22,'bandpass',1800,900);
+    noise(t,.04,md.perc===2?.08:.05,'highpass',7000,7000);
+    if(md.perc===2&&st%16===14)tone(70,t,.3,'sawtooth',.2,sfxBus,40);
+  }
+}
+function pump(){
+  var md=TRACKS[cur].m,sd=60/md.bpm/2;
+  while(nextT<AC.currentTime+.3){
+    scheduleStep(md,step%32,nextT,sd);
+    step++;nextT+=sd;
+    if(step%32===0){
+      loopCount++;
+      if(loopCount>=loopsPerTrack&&auto){setTimeout(function(){go(1,true);},0);return;}
+    }
+  }
+}
+function stopTimer(){if(timer){clearInterval(timer);timer=null;}}
+function startTrack(i){
+  initAudio();
+  if(AC.state==='suspended')AC.resume();
+  stopTimer();
+  /* a short fade so tracks do not click when switching */
+  var old=musicBus;musicBus=AC.createGain();musicBus.gain.value=1;
+  var dl=AC.createDelay(1);dl.delayTime.value=.3;var fb=AC.createGain();fb.gain.value=.34;var wet=AC.createGain();wet.gain.value=.3;
+  var lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;
+  musicBus.connect(analyser);
+  musicBus.connect(dl);dl.connect(lp);lp.connect(fb);fb.connect(dl);lp.connect(wet);wet.connect(analyser);
+  var now=AC.currentTime;old.gain.setValueAtTime(old.gain.value,now);old.gain.linearRampToValueAtTime(0,now+.6);
+  cur=i;step=0;loopCount=0;nextT=now+.08;t0=nextT;playing=true;
+  timer=setInterval(pump,60);pump();
+  paint();
+}
+function go(dir,fromAuto){
+  var n=TRACKS.length,i;
+  if(shuf&&fromAuto){do{i=Math.floor(Math.random()*n);}while(i===cur&&n>1);}
+  else i=((cur<0?0:cur)+dir+n)%n;
+  startTrack(i);
+}
+function togglePlay(){
+  if(cur<0){startTrack(0);return;}
+  if(playing){AC.suspend();playing=false;}else{AC.resume();playing=true;}
+  paint();
+}
+/* ---- UI ---- */
+var groups=[],gm={};
+TRACKS.forEach(function(t,i){if(!gm[t.g]){gm[t.g]=[];groups.push(t.g);}gm[t.g].push(i);});
+var list=$('list');
+groups.forEach(function(g){
+  var s=document.createElement('section');s.className='grp';
+  var h=document.createElement('h2');h.textContent=g;s.appendChild(h);
+  var ul=document.createElement('ul');
+  gm[g].forEach(function(i){
+    var t=TRACKS[i],li=document.createElement('li'),b=document.createElement('button');
+    b.type='button';b.className='trk';b.id='t'+i;
+    b.innerHTML='<span class="sw" style="background:'+t.c+'">'+String(i+1).padStart(2,'0')+'</span><span><span class="nm"></span><span class="ds"></span></span><span class="bp">'+t.m.bpm+' BPM</span>';
+    b.querySelector('.nm').textContent=t.n;b.querySelector('.ds').textContent=t.d;
+    b.onclick=function(){startTrack(i);};
+    li.appendChild(b);ul.appendChild(li);
+  });
+  s.appendChild(ul);list.appendChild(s);
+});
+function paint(){
+  TRACKS.forEach(function(t,i){var b=$('t'+i);if(i===cur)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');});
+  $('play').textContent=playing?'一時停止':'再生';
+  if(cur>=0){var t=TRACKS[cur];$('npg').textContent=t.g;$('npn').textContent=t.n;$('npd').textContent=t.d;}
+}
+$('play').onclick=togglePlay;$('prev').onclick=function(){go(-1);};$('next').onclick=function(){go(1);};
+$('auto').onclick=function(){auto=!auto;this.setAttribute('aria-pressed',auto);this.textContent='連続再生 '+(auto?'ON':'OFF');};
+$('shuf').onclick=function(){shuf=!shuf;this.setAttribute('aria-pressed',shuf);this.textContent='シャッフル '+(shuf?'ON':'OFF');};
+$('vol').oninput=function(){if(master)master.gain.value=this.value/100*.85;};
+/* ---- spectrum + progress ---- */
+var cv=$('eq'),cx=cv.getContext('2d'),fd=null,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(){
+  requestAnimationFrame(draw);
+  var w=cv.width,h=cv.height;cx.fillStyle='#070913';cx.fillRect(0,0,w,h);
+  var n=48,bw=w/n,col=cur>=0?TRACKS[cur].c:'#262c42';
+  if(analyser){if(!fd)fd=new Uint8Array(analyser.frequencyBinCount);analyser.getByteFrequencyData(fd);}
+  for(var i=0;i<n;i++){
+    var v=fd&&playing?fd[Math.floor(i*fd.length*.6/n)]/255:0,bh=Math.max(3,v*h*(still?.6:.95));
+    cx.fillStyle=col;cx.globalAlpha=.35+v*.65;cx.fillRect(i*bw+2,h-bh,bw-4,bh);
+  }
+  cx.globalAlpha=1;
+  if(cur>=0&&AC){
+    var md=TRACKS[cur].m,L=32*60/md.bpm/2,tot=L*loopsPerTrack,el=Math.max(0,AC.currentTime-t0);
+    $('prog').style.width=(auto?Math.min(100,el/tot*100):(el%L)/L*100).toFixed(1)+'%';
+    $('lp').textContent=playing?('ループ '+Math.min(loopCount+1,loopsPerTrack)+' / '+loopsPerTrack):'';
+  }
+}
+draw();
+/* ---- WAV export: renders the selected track offline, then offers it to the viewer ---- */
+function renderTrack(i,loops){
+  var md=TRACKS[i].m,sd=60/md.bpm/2,steps=32*loops,SR=44100,tail=2.4,secs=steps*sd+tail;
+  var off=new OfflineAudioContext(1,Math.ceil(SR*secs),SR);
+  var sAC=AC,sM=musicBus,sS=sfxBus,sN=noiseBuf;
+  try{
+    AC=off;
+    var comp=off.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;
+    var mg=off.createGain();mg.gain.value=.85;comp.connect(mg);mg.connect(off.destination);
+    sfxBus=off.createGain();sfxBus.connect(comp);
+    musicBus=off.createGain();musicBus.connect(comp);
+    var dl=off.createDelay(1);dl.delayTime.value=.3;var fb=off.createGain();fb.gain.value=.34;var wet=off.createGain();wet.gain.value=.3;
+    var lp=off.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;
+    musicBus.connect(dl);dl.connect(lp);lp.connect(fb);fb.connect(dl);lp.connect(wet);wet.connect(comp);
+    noiseBuf=off.createBuffer(1,SR*2,SR);var nd=noiseBuf.getChannelData(0);for(var k=0;k<nd.length;k++)nd[k]=Math.random()*2-1;
+    for(var st=0;st<steps;st++)scheduleStep(md,st%32,st*sd,sd);
+  }finally{AC=sAC;musicBus=sM;sfxBus=sS;noiseBuf=sN;}
+  return off.startRendering();
+}
+function toWav(buf){
+  var d=buf.getChannelData(0),n=d.length,sr=buf.sampleRate,ab=new ArrayBuffer(44+n*2),v=new DataView(ab);
+  function w(o,t){for(var q=0;q<t.length;q++)v.setUint8(o+q,t.charCodeAt(q));}
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  for(var i=0;i<n;i++){var x=Math.max(-1,Math.min(1,d[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true);}
+  return new Blob([ab],{type:'audio/wav'});
+}
+var dlBusy=false;
+(async function(){
+  var dls=null;try{dls=await claude.use('downloads');}catch(e){}
+  if(!dls)return;
+  $('dlrow').hidden=false;
+  $('dl').onclick=async function(){
+    if(dlBusy)return;
+    var i=cur>=0?cur:0,loops=+$('dlloops').value,msg=$('dlmsg');
+    initAudio();dlBusy=true;this.disabled=true;msg.textContent='書き出し中…';
+    try{
+      var buf=await renderTrack(i,loops),blob=toWav(buf);
+      msg.textContent='保存の確認を待っています';
+      await dls.save({filename:'minecraft-ultimate-bgm-'+String(i+1).padStart(2,'0')+'-'+TRACKS[i].id+'.wav',data:blob});
+      msg.textContent='保存しました（'+(blob.size/1048576).toFixed(1)+' MB）';
+    }catch(e){
+      msg.textContent=(e&&e.code==='declined')?'保存をキャンセルしました':'保存できませんでした';
+    }
+    dlBusy=false;this.disabled=false;
+  };
+})();
+</script>
+<script>/* ---- TV detection, remote control, spatial focus ---- */
+(function(){
+  var H=document.documentElement,ua=navigator.userAgent||'';
+  var tvUA=/\b(Android TV|AFT[A-Z0-9]|SMART-TV|SmartTV|Tizen|Web0S|webOS|BRAVIA|Hisense|VIDAA|CrKey|GoogleTV|HbbTV|NetCast|PhilipsTV|Roku)\b/i.test(ua);
+  var big=function(){return Math.min(screen.width,screen.height)>=720&&matchMedia('(pointer:none),(hover:none) and (min-width:1280px)').matches;};
+  var forced=null;try{forced=localStorage.getItem('mu-tv');}catch(e){}
+  if(location.hash==='#tv')forced='1';
+  function on(){return forced==='1'||(forced!=='0'&&(tvUA||big()));}
+  function apply(){H.classList.toggle('tv',on());}
+  apply();addEventListener('resize',apply);
+  var hint=null;
+  function say(t){var st=document.getElementById('stage');if(!st)return;if(!hint){hint=document.createElement('div');hint.id='tvhint';st.appendChild(hint);}
+    hint.textContent=t;hint.classList.add('on');clearTimeout(say.t);say.t=setTimeout(function(){hint.classList.remove('on');},900);}
+  /* idle-hide of the control bar while playing */
+  var idleT=null;
+  function wake(){H.classList.remove('tv-idle');clearTimeout(idleT);idleT=setTimeout(function(){
+    var pb=document.getElementById('play');var playing=pb&&/停止|Pause/.test(pb.textContent);
+    if(H.classList.contains('tv')&&playing&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.bar')))H.classList.add('tv-idle');},4000);}
+  ['keydown','pointermove','pointerdown'].forEach(function(ev){addEventListener(ev,wake,true);});wake();
+  /* spatial navigation among visible focusables */
+  function items(){return Array.prototype.filter.call(document.querySelectorAll('button,select,input[type=range],a[href],[tabindex="0"]'),function(el){
+    if(el.disabled)return false;var r=el.getBoundingClientRect();if(r.width<2||r.height<2)return false;
+    var g=document.getElementById('gate');if(g&&!g.hidden&&!g.contains(el)&&getComputedStyle(g).display!=='none')return false;
+    return getComputedStyle(el).visibility!=='hidden';});}
+  function move(dir){
+    var all=items();if(!all.length)return false;var cur=document.activeElement;
+    if(!cur||all.indexOf(cur)<0){var g0=document.getElementById('gate'),l0=document.getElementById('load');(l0&&g0&&!g0.hidden?l0:(document.getElementById('play')||all[0])).focus();return true;}
+    var a=cur.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2,best=null,bs=1e9;
+    all.forEach(function(el){if(el===cur)return;var r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,dx=x-ax,dy=y-ay,main,side;
+      if(dir==='L'){if(dx>-4)return;main=-dx;side=Math.abs(dy);}else if(dir==='R'){if(dx<4)return;main=dx;side=Math.abs(dy);}
+      else if(dir==='U'){if(dy>-4)return;main=-dy;side=Math.abs(dx);}else{if(dy<4)return;main=dy;side=Math.abs(dx);}
+      var sc=main+side*2.2;if(sc<bs){bs=sc;best=el;}});
+    if(best){best.focus({preventScroll:false});if(best.scrollIntoView)best.scrollIntoView({block:'nearest',inline:'nearest'});return true;}
+    return false;
+  }
+  function click(id){var b=document.getElementById(id);if(b){b.click();return true;}return false;}
+  addEventListener('keydown',function(e){
+    var k=e.key,c=e.keyCode,ae=document.activeElement,inCtl=ae&&ae!==document.body&&ae.matches&&ae.matches('button,select,input,a,[tabindex="0"]');
+    var isRange=ae&&ae.type==='range';
+    var dir=k==='ArrowLeft'?'L':k==='ArrowRight'?'R':k==='ArrowUp'?'U':k==='ArrowDown'?'D':null;
+    /* media / back keys work everywhere */
+    if(k==='MediaPlayPause'||c===179||k==='MediaPlay'||k==='MediaPause'){e.preventDefault();e.stopImmediatePropagation();click('play');return;}
+    if(k==='MediaFastForward'||c===228){e.preventDefault();e.stopImmediatePropagation();if(window.__muSeek)window.__muSeek(30);say('▶▶ 30秒');return;}
+    if(k==='MediaRewind'||c===227){e.preventDefault();e.stopImmediatePropagation();if(window.__muSeek)window.__muSeek(-30);say('◀◀ 30秒');return;}
+    if(k==='MediaTrackNext'){e.preventDefault();if(window.__muChap)window.__muChap(1);return;}
+    if(k==='MediaTrackPrevious'){e.preventDefault();if(window.__muChap)window.__muChap(-1);return;}
+    if(k==='GoBack'||k==='BrowserBack'||c===10009||c===461||(k==='Backspace'&&!(ae&&/INPUT|TEXTAREA/.test(ae.tagName)))){
+      if(document.getElementById('__hubback')){e.preventDefault();click('__hubback');}return;}
+    if(!H.classList.contains('tv')&&!inCtl)return;
+    if(isRange&&(dir==='L'||dir==='R'))return; /* native slider stepping */
+    if(dir&&inCtl){if(move(dir)){e.preventDefault();e.stopImmediatePropagation();}return;}
+    if(!H.classList.contains('tv'))return;
+    /* focus on the film itself */
+    if(dir==='U'||dir==='D'){e.preventDefault();e.stopImmediatePropagation();var g=document.getElementById('gate');
+      if(g&&!g.hidden){var l=document.getElementById('load');if(l)l.focus();}else{var p=document.getElementById('play');if(p)p.focus();else move(dir);}return;}
+    if((k==='Enter'||c===13)&&!inCtl){e.preventDefault();e.stopImmediatePropagation();var g2=document.getElementById('gate');if(g2&&!g2.hidden)click('load');else click('play');return;}
+    if(dir==='L'||dir==='R')say(dir==='R'?'▶ 10秒':'◀ 10秒');
+  },true);
+  /* first focus so a remote has somewhere to start */
+  addEventListener('load',function(){if(H.classList.contains('tv')&&(!document.activeElement||document.activeElement===document.body)){var f=document.getElementById('load')||document.querySelector('.ep button,.trk,#play');if(f)f.focus();}});
+  window.__muTV=function(v){forced=v?'1':'0';try{localStorage.setItem('mu-tv',forced);}catch(e){}apply();};
+})();
+</script>
+
+</body></html>
