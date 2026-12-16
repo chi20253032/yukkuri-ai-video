@@ -9,6 +9,8 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
 import com.mintplay.mcultimate.engine.CamState
+import com.mintplay.mcultimate.engine.Models
+import com.mintplay.mcultimate.engine.Obj
 import com.mintplay.mcultimate.engine.Env
 import com.mintplay.mcultimate.engine.World
 import com.mintplay.mcultimate.engine.WorldRenderer
@@ -86,18 +88,11 @@ class NativeViewerActivity : Activity() {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[1])
             glBindFramebuffer(GL_FRAMEBUFFER, ids[1])
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[2])
-            val views = JSONArray(assets.open("native/$part.m1views.json").bufferedReader().readText())
             val px = ByteBuffer.allocateDirect(VW * VH * 4)
-            for (i in 0 until views.length()) {
-                val v = views.getJSONObject(i)
-                val p = v.getJSONArray("p"); val l = v.getJSONArray("l")
-                cam.pos.set(p.getDouble(0), p.getDouble(1), p.getDouble(2))
-                cam.look.set(l.getDouble(0), l.getDouble(1), l.getDouble(2)); cam.fov = v.getDouble("fov")
-                val t = v.getDouble("t")
-                env.apply(t, 0)
+            fun shoot(name: String, t: Double, roots: List<Obj>) {
                 glBindFramebuffer(GL_FRAMEBUFFER, ids[0])
                 wr.pixelRatio = 1.0
-                wr.render(cam, t, 0.0, VW, VH)
+                wr.render(cam, t, 0.0, VW, VH, roots)
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, ids[0]); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, ids[1])
                 glBlitFramebuffer(0, 0, VW, VH, 0, 0, VW, VH, GL_COLOR_BUFFER_BIT, GL_NEAREST)
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, ids[1])
@@ -106,8 +101,45 @@ class NativeViewerActivity : Activity() {
                 for (y in VH - 1 downTo 0) { px.position(y * VW * 4); px.get(row); flipped.put(row) }
                 flipped.position(0)
                 val bm = Bitmap.createBitmap(VW, VH, Bitmap.Config.ARGB_8888); bm.copyPixelsFromBuffer(flipped)
-                File(out, v.getString("name") + ".png").outputStream().use { bm.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                Log.i("MU-M1", "view " + v.getString("name"))
+                File(out, "$name.png").outputStream().use { bm.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                Log.i("MU-M1", "view $name")
+            }
+            fun setCam(v: JSONObject) {
+                val p = v.getJSONArray("p"); val l = v.getJSONArray("l")
+                cam.pos.set(p.getDouble(0), p.getDouble(1), p.getDouble(2))
+                cam.look.set(l.getDouble(0), l.getDouble(1), l.getDouble(2)); cam.fov = v.getDouble("fov")
+            }
+            val views = JSONArray(assets.open("native/$part.m1views.json").bufferedReader().readText())
+            wr.lights.fill(0f); wr.ents.torchI = 0.0
+            for (i in 0 until views.length()) {
+                val v = views.getJSONObject(i); setCam(v); val t = v.getDouble("t")
+                env.apply(t, 0); shoot(v.getString("name"), t, emptyList())
+            }
+            // M2 entity scenes
+            val sc = JSONObject(assets.open("native/$part.m2scene.json").bufferedReader().readText())
+            val roots = ArrayList<Obj>(); val ents = sc.getJSONArray("ents")
+            for (i in 0 until ents.length()) {
+                val e = ents.getJSONObject(i); val kind = e.optString("kind", "")
+                val ent = when (e.getString("t")) {
+                    "bot" -> Models.bot()
+                    "zombie" -> Models.zombie(kind, e.optBoolean("boss", false))
+                    else -> Models.animal(kind)
+                }
+                val x = e.getDouble("x"); val y = e.getDouble("y"); val z = e.getDouble("z")
+                ent.root.pos.set(x + .5, y, z + .5); ent.root.rot.y = e.getDouble("yaw")
+                e.optJSONArray("held")?.let { Models.setHeld(ent, it.getString(0), it.getInt(1)) }
+                if (e.getString("t") != "pig") { ent.phase = e.getDouble("phase"); Models.animHumanoid(ent, 0.0, true, 0.0, e.optString("mode", ""), e.optDouble("clock", 0.0)) }
+                roots.add(ent.root); ent.shadow?.let { Models.placeShadow(it, wr.world, x + .5, y + .5, z + .5); roots.add(it) }
+            }
+            val vs = sc.getJSONArray("views")
+            for (i in 0 until vs.length()) {
+                val v = vs.getJSONObject(i); setCam(v); val t = v.getDouble("t")
+                wr.lights.fill(0f); wr.ents.torchI = 0.0
+                if (v.optBoolean("torch", false)) {
+                    val p = cam.pos; wr.lights[0] = p.x.toFloat(); wr.lights[1] = p.y.toFloat(); wr.lights[2] = p.z.toFloat(); wr.lights[3] = 12f
+                    wr.ents.torchPos.copy(p); wr.ents.torchDist = 12.0; wr.ents.torchI = 1.3
+                }
+                env.apply(t, 0); shoot(v.getString("name"), t, roots)
             }
             glBindFramebuffer(GL_FRAMEBUFFER, 0)
             File(out, "done").writeText("ok")

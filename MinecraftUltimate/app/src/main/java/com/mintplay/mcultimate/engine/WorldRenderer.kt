@@ -100,7 +100,11 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
     private val view = FloatArray(16); private val proj = FloatArray(16); private val tmp = FloatArray(16)
     private val model = FloatArray(16); private val mvp = FloatArray(16); private val vp = FloatArray(16)
 
+    val ents = EntityPass()
+
     fun init() {
+        ents.init()
+        Models.shadowTex = Gl.texture(am, "native/shadow.png", true).also { glBindTexture(GL_TEXTURE_2D, it); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR) }
         blockP = Gl.program(BLOCK_VS, BLOCK_FS, "position", "uv", "light")
         skyP = Gl.program(SKY_VS, SKY_FS, "position")
         spriteP = Gl.program(SPRITE_VS, SPRITE_FS, "position", "uv")
@@ -195,7 +199,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
      * Draws one frame into the bound framebuffer of size [w]x[h]. [env] must already be applied for
      * the frame; [t] is the episode clock (cloud drift), [uTime] the shader animation clock.
      */
-    fun render(cam: CamState, t: Double, uTime: Double, w: Int, h: Int) {
+    fun render(cam: CamState, t: Double, uTime: Double, w: Int, h: Int, roots: List<Obj> = emptyList(), parts: List<Particles> = emptyList()) {
         val c = cam.pos
         Matrix.setLookAtM(view, 0, c.x.toFloat(), c.y.toFloat(), c.z.toFloat(),
             cam.look.x.toFloat(), cam.look.y.toFloat(), cam.look.z.toFloat(), 0f, 1f, 0f)
@@ -224,6 +228,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         glUseProgram(blockP); blockUniforms(1.0, uTime)
         glEnable(GL_CULL_FACE); glCullFace(GL_BACK)
         for (m in chunkO) m?.draw()
+        ents.draw(roots, env, view, proj, false)
 
         // transparent pass: sprite (-9), clouds (0, far to near), water (2)
         glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD)
@@ -269,10 +274,15 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
                 box.draw()
             }
         }
+        ents.draw(roots, env, view, proj, true, Int.MIN_VALUE, 1)
+        glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
         glUseProgram(blockP); blockUniforms(.62, uTime)
         glDisable(GL_CULL_FACE); glDepthMask(false)
         for (m in chunkW) m?.draw()
         glDepthMask(true); glDisable(GL_BLEND)
+        ents.draw(roots, env, view, proj, true, 2, Int.MAX_VALUE)
+        val us = h / (2 * kotlin.math.tan(cam.fov * PI / 360))
+        for (p in parts) p.draw(view, proj, us)
     }
 
     private fun ndcZ(c: Vec3, d: Vec3, k: Double): Float {
