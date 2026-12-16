@@ -110,6 +110,8 @@ fun PlayerScreen(episode: Episode, tv: Boolean, onBack: () -> Unit) {
                 val loader = WebViewAssetLoader.Builder()
                     .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(c)).build()
                 WebView(c).apply {
+                    // AndroidView defaults to WRAP_CONTENT, which makes the page's viewport height 0 (100% / 100vh collapse): force full size.
+                    layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                     setBackgroundColor(AColor.BLACK)
                     isFocusable = !isPlayer
                     isFocusableInTouchMode = !isPlayer
