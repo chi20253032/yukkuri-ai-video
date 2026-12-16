@@ -1,7 +1,8 @@
 // Evaluate JS inside the app's WebView over the DevTools protocol and print console output.
 const expr = process.argv[2], listen = +(process.argv[3] || 0);
 (async () => {
-  const list = await (await fetch('http://127.0.0.1:9222/json')).json();
+  const raw = await (await fetch('http://127.0.0.1:9222/json/list')).text(); console.log('CDP raw:', raw.slice(0, 600));
+  const list = JSON.parse(raw);
   const pg = list.find(p => p.type === 'page') || list[0];
   if (!pg) { console.log('CDP: no page'); return; }
   console.log('CDP page:', pg.url);
