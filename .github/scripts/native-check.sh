@@ -15,8 +15,8 @@ adb shell am start -W -n $PKG/.NativeViewerActivity --ez bake true --es part p1
 for i in $(seq 1 90); do adb shell ls $DIR/done >/dev/null 2>&1 && break; sleep 2; done
 adb shell ls -la $DIR
 adb pull $DIR shots/native/ || true
-for f in shots/native/m1/*.png; do n=$(basename $f .png); echo "::group::SHOT_native_$n"; base64 -w0 "$f"; echo; echo "::endgroup::"; done
-adb logcat -d | grep -E "MU-M1|AndroidRuntime|mcultimate|GLSurface|shader|link" | tail -80
+set +x; for f in shots/native/m1/*.png; do n=$(basename $f .png); echo "::group::SHOT_native_$n"; base64 -w0 "$f"; echo; echo "::endgroup::"; done
+set -x; adb logcat -d | grep -E "MU-M1|AndroidRuntime|mcultimate|GLSurface|shader|link" | tail -80
 adb shell am start -W -n $PKG/.NativeViewerActivity --es part p1
 sleep 10
 adb exec-out screencap -p > shots/native/live.png
