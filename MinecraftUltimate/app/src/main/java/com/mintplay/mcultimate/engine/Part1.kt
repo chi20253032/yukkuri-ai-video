@@ -31,6 +31,8 @@ class Part1(world: World, gen: JSONObject, fx: Fx) : Sim(world, gen, fx) {
     val MTX = gen.getJSONObject("MT").getDouble("x"); val MTZ = gen.getJSONObject("MT").getDouble("z")
     var bossRef: Mob? = null; var towerTop: P3? = null
 
+    init { mkBot() }
+
     override fun caveY() = MCY.toDouble()
 
     override fun resetExtra() {
