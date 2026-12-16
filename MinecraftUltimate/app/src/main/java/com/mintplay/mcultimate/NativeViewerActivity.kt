@@ -67,7 +67,7 @@ class NativeViewerActivity : Activity() {
             if (!bake && pn == 1) {
                 val gen = JSONObject(assets.open("native/$part.gen.json").bufferedReader().readText())
                 val f = Fx(Particles(1500, false), Particles(1500, true)); fx = f
-                sim = com.mintplay.mcultimate.engine.Part1(world, gen, f).also { it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; it.updateCamera(0.0, it.simT, true) }
+                sim = com.mintplay.mcultimate.engine.Part1(world, gen, f).also { it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
             }
         }
 
@@ -83,7 +83,18 @@ class NativeViewerActivity : Activity() {
                 while (acc >= STEP) { acc -= STEP; sm.simStep(STEP); sm.updateCamera(STEP, sm.simT, false) }
                 if (sm.simT > endT + 5) { sm.resetSim(); sm.updateCamera(0.0, 0.0, true) }
                 val ff = fx!!; ff.debris.update(dt); ff.sparks.update(dt)
-                env.apply(sm.simT, 0, sm.renderPos.y)
+                wr.rebuildDirty(3)
+                val b = sm.bot.b; val sk = sm.world.skyAt(kotlin.math.floor(b.x).toInt(), kotlin.math.floor(b.y + 1).toInt(), kotlin.math.floor(b.z).toInt())
+                val tr = lerp(14.0, 4.0, env.day * sk); val tr2 = if (sm.camFps) tr * 1.2 else tr
+                val L = wr.lights
+                L[0] = b.x.toFloat(); L[1] = (b.y + 1.6).toFloat(); L[2] = b.z.toFloat(); L[3] = tr2.toFloat()
+                wr.ents.torchPos.set(b.x, b.y + 1.6, b.z); wr.ents.torchDist = maxOf(tr2, 1.0); wr.ents.torchI = if (tr2 > 6) 1.3 else .3
+                env.apply(sm.simT, 0, sm.renderPos.y, 0.0, sk)
+                val rp = sm.renderPos
+                val ls = sm.lamps.sortedBy { (it.x - rp.x) * (it.x - rp.x) + (it.y - rp.y) * (it.y - rp.y) + (it.z - rp.z) * (it.z - rp.z) }
+                for (j in 0 until 7) { val o = (j + 1) * 4
+                    if (j < ls.size) { val q = ls[j]; L[o] = (q.x + .5f); L[o + 1] = (q.y + .5f); L[o + 2] = (q.z + .5f); L[o + 3] = q.r.toFloat() }
+                    else { L[o] = 0f; L[o + 1] = 0f; L[o + 2] = 0f; L[o + 3] = 0f } }
                 val c = CamState(sm.renderPos, sm.cam.look, sm.cam.fov)
                 wr.render(c, sm.simT, s, w, h, sm.roots, listOf(ff.debris, ff.sparks))
                 return
