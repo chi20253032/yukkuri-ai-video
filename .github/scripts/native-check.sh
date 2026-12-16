@@ -28,8 +28,9 @@ for PT_T in p2:80 p2:480 p2:800 p2:1120 p3:60 p3:200 p3:340 p3:600 p3:700 p3:900
   PT=${PT_T%%:*}; T=${PT_T##*:}
   adb shell am force-stop $PKG
   adb shell am start -W -n $PKG/.NativeViewerActivity --es part $PT --ef seek $T
-  sleep 14
+  sleep 20
   adb exec-out screencap -p > shots/native/live_${PT}_$T.png
   set +x; echo "::group::SHOT_native_live_${PT}_$T"; base64 -w0 shots/native/live_${PT}_$T.png; echo; echo "::endgroup::"; set -x
+  adb logcat -d | grep -E " MU |AndroidRuntime" | tail -6; adb logcat -c
 done
 adb logcat -d | grep -E "AndroidRuntime|FATAL" -A20 | tail -40

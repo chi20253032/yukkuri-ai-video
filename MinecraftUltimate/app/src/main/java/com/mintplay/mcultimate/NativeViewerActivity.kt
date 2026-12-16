@@ -104,7 +104,7 @@ class NativeViewerActivity : Activity() {
     private inner class R(val part: String, val bake: Boolean) : GLSurfaceView.Renderer {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
-        var done = false
+        var done = false; var frameN = 0
         var sim: com.mintplay.mcultimate.engine.Sim? = null
         var fx: Fx? = null; var acc = 0.0; var last = 0L; var moodKey = ""
 
@@ -133,7 +133,9 @@ class NativeViewerActivity : Activity() {
                     val dir = File(getExternalFilesDir(null), "m1"); dir.mkdirs(); File(dir, "trace.json").writeText(arr.toString()); File(dir, "done").writeText("1")
                     runOnUiThread { finish() }; return
                 }
+                val tS = SystemClock.uptimeMillis(); android.util.Log.i("MU", "seek start $part $seekT")
                 sim = makeSim(pn, world, gen, f).also { it.sfxHook = { n, a -> if (playing) audio?.sfx(n, a) };  it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
+                android.util.Log.i("MU", "seek done ${SystemClock.uptimeMillis() - tS} ms")
             }
         }
 
@@ -143,6 +145,7 @@ class NativeViewerActivity : Activity() {
             if (bake) { if (!done) { done = true; bakeViews(); runOnUiThread { finish() } }; return }
             val s = (SystemClock.uptimeMillis() - t0) / 1000.0
             val sm = sim
+            if (frameN++ % 300 == 0) android.util.Log.i("MU", "frame $frameN sim=${sm != null} t=${sm?.simT}")
             if (sm != null) {
                 val STEP = 1.0 / 60
                 val sr = seekReq
