@@ -30,6 +30,7 @@ import kotlin.math.sin
 class NativeViewerActivity : Activity() {
     private lateinit var view: GLSurfaceView
     private var seekT = 0.0
+    private var traceMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,7 +40,7 @@ class NativeViewerActivity : Activity() {
         view = GLSurfaceView(this)
         view.setEGLContextClientVersion(3)
         view.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
-        seekT = intent.getFloatExtra("seek", 0f).toDouble()
+        seekT = intent.getFloatExtra("seek", 0f).toDouble(); traceMode = intent.getBooleanExtra("trace", false)
         view.setRenderer(R(part, bake))
         setContentView(view)
     }
@@ -67,6 +68,16 @@ class NativeViewerActivity : Activity() {
             if (!bake && pn == 1) {
                 val gen = JSONObject(assets.open("native/$part.gen.json").bufferedReader().readText())
                 val f = Fx(Particles(1500, false), Particles(1500, true)); fx = f
+                if (traceMode) {
+                    val t = Part1(world, gen, f); val arr = JSONArray(); t.resetSim(); t.FAST = true; var next = 0.0
+                    while (t.simT < endT) { t.simStep(1.0 / 60)
+                        if (t.simT >= next) { next += 5; t.updateCamera(0.0, t.simT, true)
+                            arr.put(JSONObject().put("t", t.simT).put("bx", t.bot.b.x).put("by", t.bot.b.y).put("bz", t.bot.b.z).put("yaw", t.bot.yaw)
+                                .put("mobs", t.mobs.size).put("cx", t.renderPos.x).put("cy", t.renderPos.y).put("cz", t.renderPos.z).put("fov", t.cam.fov)
+                                .put("key", t.camKey).put("mined", t.stats["mined"]).put("placed", t.stats["placed"])) } }
+                    val dir = File(getExternalFilesDir(null), "m1"); dir.mkdirs(); File(dir, "trace.json").writeText(arr.toString()); File(dir, "done").writeText("1")
+                    runOnUiThread { finish() }; return
+                }
                 sim = com.mintplay.mcultimate.engine.Part1(world, gen, f).also { it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
             }
         }
