@@ -13,8 +13,8 @@ import kotlin.math.min
 /** Snapshot of the simulation the overlay draws; written by the GL thread, read by the UI thread. */
 class HudState {
     @Volatile var t = 0.0; @Volatile var hp = 20.0; @Volatile var heldSlot = 0; @Volatile var tier = 0
-    @Volatile var counts = IntArray(9); @Volatile var mined = 0; @Volatile var placed = 0; @Volatile var kills = 0; @Volatile var diamonds = 0
-    @Volatile var bossFrac = -1.0; @Volatile var fps = false; @Volatile var hurt = 0.0; @Volatile var day = 1.0
+    @Volatile var counts = IntArray(9); @Volatile var labels = Array(9) { "" }; @Volatile var tiers = IntArray(9); @Volatile var mined = 0; @Volatile var placed = 0; @Volatile var kills = 0; @Volatile var diamonds = 0
+    @Volatile var bossFrac = -1.0; @Volatile var bossName = ""; @Volatile var fps = false; @Volatile var hurt = 0.0; @Volatile var day = 1.0
     @Volatile var playing = true; @Volatile var seeking = false; @Volatile var bx = 0; @Volatile var by = 0; @Volatile var bz = 0
 }
 
@@ -94,9 +94,9 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
             val sw = 34 * u; val x0 = W / 2 - sw * 4.5f; val y0 = H - 54 * u
             box(c, x0 - 3 * u, y0 - 3 * u, x0 + sw * 9 + 3 * u, y0 + sw + 3 * u, 0x88000000.toInt(), 4f)
             for (s in 0 until 9) {
-                val l = x0 + s * sw; val tier = if (s <= 1) st.tier else if (s == 2) (if (t >= ui.crafts.last().t0) 3 else 2) else 0
-                p.color = if (s <= 3) TIER_COL[min(3, tier)] else 0xFF6D5B45.toInt(); c.drawRect(l + 7 * u, y0 + 7 * u, l + sw - 7 * u, y0 + sw - 7 * u, p)
-                text(c, SLOT_NAMES[s].take(2), l + sw / 2, y0 + sw / 2 + 4 * u, 9f, Color.WHITE, Paint.Align.CENTER)
+                val l = x0 + s * sw; val tier = st.tiers[s]
+                p.color = if (tier > 0 || s <= 2) TIER_COL[min(3, tier)] else 0xFF6D5B45.toInt(); c.drawRect(l + 7 * u, y0 + 7 * u, l + sw - 7 * u, y0 + sw - 7 * u, p)
+                text(c, st.labels[s].take(3), l + sw / 2, y0 + sw / 2 + 4 * u, 9f, Color.WHITE, Paint.Align.CENTER)
                 if (st.counts[s] > 0) text(c, st.counts[s].toString(), l + sw - 3 * u, y0 + sw - 3 * u, 10f, Color.WHITE, Paint.Align.RIGHT)
                 if (s == st.heldSlot) { p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = Color.WHITE; c.drawRect(l + 1 * u, y0 + 1 * u, l + sw - 1 * u, y0 + sw - 1 * u, p); p.style = Paint.Style.FILL }
             }
@@ -104,7 +104,7 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
         }
         // boss bar
         if (st.bossFrac >= 0) {
-            text(c, "ゾンビキング", W / 2, 30 * u, 14f, 0xFFFF8A80.toInt(), Paint.Align.CENTER)
+            text(c, st.bossName, W / 2, 30 * u, 14f, 0xFFFF8A80.toInt(), Paint.Align.CENTER)
             box(c, W / 2 - 160 * u, 36 * u, W / 2 + 160 * u, 46 * u, 0x88000000.toInt(), 3f)
             box(c, W / 2 - 160 * u, 36 * u, W / 2 - 160 * u + (320 * u * st.bossFrac).toFloat(), 46 * u, 0xFFE53935.toInt(), 3f)
         }

@@ -99,6 +99,8 @@ class NativeViewerActivity : Activity() {
     override fun onPause() { super.onPause(); view.onPause(); narr?.stop(); audio?.stopMusic(); if (ui != null) prefs.edit().putFloat(partId, hs.t.toFloat()).apply() }
     override fun onDestroy() { super.onDestroy(); narr?.shutdown(); audio?.release() }
 
+    private fun makeSim(pn: Int, world: World, gen: JSONObject, f: Fx): Sim = when (pn) { 2 -> Part2(world, gen, f); else -> Part1(world, gen, f) }
+
     private inner class R(val part: String, val bake: Boolean) : GLSurfaceView.Renderer {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
@@ -117,11 +119,12 @@ class NativeViewerActivity : Activity() {
             endT = meta.getDouble("end")
             wr = WorldRenderer(assets, world, env); wr.init()
             wr.pixelRatio = minOf(resources.displayMetrics.density.toDouble(), 1.75)
-            if (!bake && pn == 1) {
+            if (!bake && pn <= 2) {
+                for (d in 1..3) if (assets.list("native")!!.contains("$part.d$d.muw")) assets.open("native/$part.d$d.muw").use { world.loadDim(d, it) }
                 val gen = JSONObject(assets.open("native/$part.gen.json").bufferedReader().readText())
                 val f = Fx(Particles(1500, false), Particles(1500, true)); fx = f
                 if (traceMode) {
-                    val t = Part1(world, gen, f); val arr = JSONArray(); t.resetSim(); t.FAST = true; var next = 0.0
+                    val t = makeSim(pn, world, gen, f); val arr = JSONArray(); t.resetSim(); t.FAST = true; var next = 0.0
                     while (t.simT < endT) { t.simStep(1.0 / 60)
                         if (t.simT >= next) { next += 5; t.updateCamera(0.0, t.simT, true)
                             arr.put(JSONObject().put("t", t.simT).put("bx", t.bot.b.x).put("by", t.bot.b.y).put("bz", t.bot.b.z).put("yaw", t.bot.yaw)
@@ -130,7 +133,7 @@ class NativeViewerActivity : Activity() {
                     val dir = File(getExternalFilesDir(null), "m1"); dir.mkdirs(); File(dir, "trace.json").writeText(arr.toString()); File(dir, "done").writeText("1")
                     runOnUiThread { finish() }; return
                 }
-                sim = com.mintplay.mcultimate.engine.Part1(world, gen, f).also { it.sfxHook = { n, a -> if (playing) audio?.sfx(n, a) };  it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
+                sim = makeSim(pn, world, gen, f).also { it.sfxHook = { n, a -> if (playing) audio?.sfx(n, a) };  it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
             }
         }
 
@@ -158,14 +161,12 @@ class NativeViewerActivity : Activity() {
                 val ff = fx!!; ff.debris.update(dt); ff.sparks.update(dt)
                 // HUD snapshot
                 hs.t = sm.simT; hs.hp = sm.bot.hp; hs.tier = sm.bot.tier; hs.fps = sm.camFps; hs.hurt = sm.hurtFlash
-                hs.heldSlot = when (val hh = sm.bot.held) { "axe" -> 0; "pickaxe" -> 1; "sword" -> 2; "bow" -> 3; "torch" -> 7; is String -> 3; B.COBBLE, B.OBS -> 3; else -> 3 }
-                val inv = sm.inv; hs.counts = intArrayOf(0, 0, 0, 0, inv["planks"] ?: 0, inv["cobble"] ?: 0, inv["glass"] ?: 0, inv["lamp"] ?: 0, inv["diamond"] ?: 0)
+                val hb = sm.hotbar(sm.simT); hs.heldSlot = hb.sel; hs.counts = hb.counts; hs.labels = hb.labels; hs.tiers = hb.tiers
                 hs.mined = sm.stats["mined"] ?: 0; hs.placed = sm.stats["placed"] ?: 0; hs.kills = sm.stats["kills"] ?: 0; hs.diamonds = sm.stats["diamonds"] ?: 0
                 hs.bx = kotlin.math.floor(sm.bot.b.x).toInt(); hs.by = kotlin.math.floor(sm.bot.b.y).toInt(); hs.bz = kotlin.math.floor(sm.bot.b.z).toInt()
-                val br = (sm as? Part1)?.bossRef
-                hs.bossFrac = if (br != null && br.alive() && sm.simT >= (sm as Part1).T("boss") + 4) maxOf(0.0, br.hp / br.maxHp) else -1.0
+                val bb = sm.bossBar(sm.simT); hs.bossFrac = bb?.second ?: -1.0; hs.bossName = bb?.first ?: ""
                 ui?.let { u -> narr?.update(u, sm.simT, playing && !hs.seeking) }
-                val mk = if (playing && !hs.seeking) ((sm as? Part1)?.moodAt(sm.simT) ?: "") else ""
+                val mk = if (playing && !hs.seeking) sm.moodAt(sm.simT) else ""
                 if (mk != moodKey) { moodKey = mk; val tt = sm.simT; runOnUiThread { if (mk.isEmpty()) audio?.stopMusic() else audio?.bgm(mk, tt, true) } }
                 wr.rebuildDirty(3)
                 val b = sm.bot.b; val sk = sm.world.skyAt(kotlin.math.floor(b.x).toInt(), kotlin.math.floor(b.y + 1).toInt(), kotlin.math.floor(b.z).toInt())
@@ -173,7 +174,7 @@ class NativeViewerActivity : Activity() {
                 val L = wr.lights
                 L[0] = b.x.toFloat(); L[1] = (b.y + 1.6).toFloat(); L[2] = b.z.toFloat(); L[3] = tr2.toFloat()
                 wr.ents.torchPos.set(b.x, b.y + 1.6, b.z); wr.ents.torchDist = maxOf(tr2, 1.0); wr.ents.torchI = if (tr2 > 6) 1.3 else .3
-                env.apply(sm.simT, 0, sm.renderPos.y, 0.0, sk)
+                env.apply(sm.simT, sm.world.DIM, sm.renderPos.y, 0.0, sk)
                 val rp = sm.renderPos
                 val ls = sm.lamps.sortedBy { (it.x - rp.x) * (it.x - rp.x) + (it.y - rp.y) * (it.y - rp.y) + (it.z - rp.z) * (it.z - rp.z) }
                 for (j in 0 until 7) { val o = (j + 1) * 4

@@ -88,5 +88,21 @@ class World(val W: Int = 128, val D: Int = 128, val H: Int = 64) {
         return if (d < 0) 1.0 else maxOf(.06, 1.0 - d * .18)
     }
 
-    fun resetToBase() { baseBlocks.copyInto(blocks); baseTop.copyInto(topY); dirty.fill(true) }
+    /** Start-of-episode blocks/tops of the other dimensions (index = DIM), baked as <part>.d<N>.muw. */
+    val dimBase = arrayOfNulls<Pair<ByteArray, IntArray>>(4)
+    private val dimStore = arrayOfNulls<Pair<ByteArray, IntArray>>(4)
+
+    fun loadDim(d: Int, input: InputStream) { val w = load(input); dimBase[d] = w.blocks to w.topY }
+
+    /** setDim: keeps the edits of the dimension being left and restores (or starts) the other one. */
+    fun setDim(d: Int) {
+        if (d == DIM) return
+        dimStore[DIM] = blocks.copyOf() to topY.copyOf()
+        DIM = d
+        val st = dimStore[d] ?: dimBase[d]
+        if (st != null) { st.first.copyInto(blocks); st.second.copyInto(topY) }
+        dirty.fill(true); edited.fill(true)
+    }
+
+    fun resetToBase() { DIM = 0; dimStore.fill(null); baseBlocks.copyInto(blocks); baseTop.copyInto(topY); dirty.fill(true) }
 }

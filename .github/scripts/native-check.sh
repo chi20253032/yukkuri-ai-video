@@ -17,16 +17,19 @@ adb shell ls -la $DIR
 adb pull $DIR shots/native/ || true
 set +x; for f in shots/native/m1/*.png; do n=$(basename $f .png); echo "::group::SHOT_native_$n"; base64 -w0 "$f"; echo; echo "::endgroup::"; done
 set -x; adb logcat -d | grep -E "MU-M1|AndroidRuntime|mcultimate|GLSurface|shader|link" | tail -80
-adb shell rm -rf $DIR
-adb shell am start -W -n $PKG/.NativeViewerActivity --es part p1 --ez trace true
-for i in $(seq 1 120); do adb shell ls $DIR/done >/dev/null 2>&1 && break; sleep 2; done
-set +x; echo "::group::TRACE"; adb shell cat $DIR/trace.json; echo; echo "::endgroup::"; set -x
+for PT in p1 p2; do
+  adb shell rm -rf $DIR
+  adb shell am start -W -n $PKG/.NativeViewerActivity --es part $PT --ez trace true
+  for i in $(seq 1 150); do adb shell ls $DIR/done >/dev/null 2>&1 && break; sleep 2; done
+  set +x; echo "::group::TRACE_$PT"; adb shell cat $DIR/trace.json; echo; echo "::endgroup::"; set -x
+done
 adb logcat -d | grep -E "AndroidRuntime|FATAL" -A12 | tail -30
-for T in 3 45 170 300 560 786 1080 1192; do
+for PT_T in p1:300 p1:786 p2:80 p2:330 p2:480 p2:700 p2:800 p2:930 p2:1050 p2:1120; do
+  PT=${PT_T%%:*}; T=${PT_T##*:}
   adb shell am force-stop $PKG
-  adb shell am start -W -n $PKG/.NativeViewerActivity --es part p1 --ef seek $T
+  adb shell am start -W -n $PKG/.NativeViewerActivity --es part $PT --ef seek $T
   sleep 14
-  adb exec-out screencap -p > shots/native/live$T.png
-  set +x; echo "::group::SHOT_native_live$T"; base64 -w0 shots/native/live$T.png; echo; echo "::endgroup::"; set -x
+  adb exec-out screencap -p > shots/native/live_${PT}_$T.png
+  set +x; echo "::group::SHOT_native_live_${PT}_$T"; base64 -w0 shots/native/live_${PT}_$T.png; echo; echo "::endgroup::"; set -x
 done
 adb logcat -d | grep -E "AndroidRuntime|FATAL" -A20 | tail -40

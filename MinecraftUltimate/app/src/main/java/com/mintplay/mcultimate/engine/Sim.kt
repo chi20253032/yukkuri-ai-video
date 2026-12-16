@@ -112,6 +112,46 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
     fun sfx(n: String, a: Any? = null) { if (!FAST) sfxHook?.invoke(n, a) }
 
     fun addRoot(o: Obj) { roots.add(o) }
+    val fireballs = ArrayList<Fireball>()
+    fun launchFireball(owner: Mob?, from: P3, big: Boolean, dmg: Double, col: FbCol? = null): Fireball {
+        val tgt = botEye(); val dist = JM.hypot(tgt.x - from.x, tgt.y - from.y, tgt.z - from.z); val sp = col?.sp ?: (if (big) 9.0 else 13.0)
+        val g = Obj(); val sz = col?.sz ?: (if (big) .9 else .32)
+        g.children.add(box(sz, sz, sz, glowMat(col?.a ?: 0xff7a1a))); g.children.add(box(sz * .6, sz * .6, sz * .6, glowMat(col?.b ?: 0xffe27a)))
+        roots.add(g)
+        val f = Fireball(g, from.x, from.y, from.z, tgt.x, tgt.y - .5, tgt.z, simT, max(.25, dist / sp), owner, false, big, dmg, col?.pc ?: doubleArrayOf(1.0, .5, .15), col?.eff)
+        g.pos.set(from.x, from.y, from.z); fireballs.add(f)
+        if (!FAST) sfx("fireball")
+        return f
+    }
+    fun fireballStep() {
+        var i = fireballs.size - 1
+        while (i >= 0) {
+            val f = fireballs[i]; val k = (simT - f.t0) / f.dur
+            if (k < 1) {
+                f.m.pos.set(lerp(f.sx, f.tx, k), lerp(f.sy, f.ty, k), lerp(f.sz, f.tz, k)); f.m.rot.x += .2; f.m.rot.y += .3
+                if (!FAST && Math.random() < .7) fx.sparks.add(f.m.pos.x, f.m.pos.y, f.m.pos.z, (Math.random() - .5) * .8, (Math.random() - .5) * .8, (Math.random() - .5) * .8, f.pc[0], f.pc[1] * 1.1, f.pc[2], if (f.big) .5 else .2, .45, 0.0)
+                i--; continue
+            }
+            roots.remove(f.m); fireballs.removeAt(i)
+            val o = f.owner
+            if (f.refl) {
+                if (!FAST) { fx.sparkBurst(f.tx, f.ty, f.tz, doubleArrayOf(1.0, .7, .25), 60, 6.0, .4, .8); fx.burst(f.tx, f.ty, f.tz, doubleArrayOf(1.0, .5, .15), 20, 4.0, .2, .6, -3.0); sfx("bosshit") }
+                if (o != null && o.alive()) damageMob(o, f.dmg, f.sx, f.sz)
+            } else if (o != null && o.deflect() > 0) {
+                o.useDeflect(); bot.swing = .35; botFace(f.tx, f.ty, f.tz)
+                if (!FAST) { sfx("hit"); fx.sparkBurst(f.tx, f.ty, f.tz, doubleArrayOf(1.0, .9, .5), 30, 4.0, .3, .5) }
+                val r = launchFireball(o, P3(f.tx, f.ty, f.tz), true, 7.0)
+                r.refl = true; r.sx = f.tx; r.sy = f.ty; r.sz = f.tz; r.tx = o.b.x; r.ty = o.b.y; r.tz = o.b.z
+                r.dur = max(.3, JM.hypot(r.tx - r.sx, r.ty - r.sy, r.tz - r.sz) / 16); r.t0 = simT
+            } else {
+                if (!FAST) { fx.sparkBurst(f.tx, f.ty, f.tz, f.pc, 40, 5.0, .35, .7); sfx("bosshit") }
+                hurtBot(if (f.big) 3.0 else 2.0, f.sx, f.sz)
+                if (f.eff == "lev") bot.lev = 3.0
+                if (f.eff == "wither" && !(bot.healT > 0)) bot.witherT = 5.0
+            }
+            i--
+        }
+    }
     fun removeEnt(e: Ent) { roots.remove(e.root); e.shadow?.let { roots.remove(it) } }
 
     // ---------- world helpers ----------
@@ -436,19 +476,21 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
         bot.goal = null
     }
     suspend fun Script.mineB(x: Int, y: Int, z: Int, dur: Double?) {
-        val id = getB(x, y, z); if (id == 0) return
-        botFace(x + .5, y + .5, z + .5); bot.work = true; bot.held = if (id == B.LOG) "axe" else "pickaxe"
+        val id = getB(x, y, z); if (id == 0 || (p1Rules.not() && id == B.LAVA)) return
+        botFace(x + .5, y + .5, z + .5); bot.work = true; bot.held = if (p1Rules && id == B.LOG) "axe" else "pickaxe"
         var t = 0.0; var tick = 0.0; val d = dur ?: .6
         while (t < d) { t += DT; tick += DT; if (tick > .22) { tick = 0.0; if (!FAST) { sfx("tick"); fx.blockBurst(x, y, z, id, 3) } }; yield(Unit) }
         breakB(x, y, z); bot.work = false
     }
-    class WanderOpt(val speed: Double? = null, val timeout: Double? = null, val cave: Boolean = false)
+    class WanderOpt(val speed: Double? = null, val timeout: Double? = null, val cave: Boolean = false, val y: Double? = null)
+    /** Part 1 has its own versions of a few helpers (mineB picks the axe for logs, wander walks at 2.8). */
+    open val p1Rules = false
     open fun caveY(): Double = 0.0
     suspend fun Script.wander(T: Double, cx: Double, cz: Double, r: Double, o: WanderOpt = WanderOpt()) {
         while (simT < T - 2) {
             val a = rngS.next() * 6.283; val rr = r * (.3 + .7 * rngS.next()); val x = cx + JM.cos(a) * rr; val z = cz + JM.sin(a) * rr
-            val y = if (o.cave) standY(x, caveY() + 3, z) + .02 /* argument order as in the JS */ else null
-            walkTo(x, z, WalkOpt(speed = o.speed ?: 2.8, tol = .7, timeout = o.timeout ?: 6.0, y = y))
+            val y = if (o.cave) standY(x, caveY() + 3, z) + .02 /* argument order as in the JS */ else o.y
+            walkTo(x, z, WalkOpt(speed = o.speed ?: (if (p1Rules) 2.8 else 2.6), tol = .7, timeout = o.timeout ?: 6.0, y = y))
             bot.spin = true; wait(.8 + rngS.next() * 1.4); bot.spin = false
         }
         until(T)
@@ -464,6 +506,18 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
     val renderPos = Vec3(); var camKey = ""
     private var cgK = 1.0; private var cgAlt: DoubleArray? = null
     abstract fun planCam(t: Double): Plan
+    /** Music mood at time t (the page's moodAt). */
+    open fun moodAt(t: Double): String = "calm"
+    /** Boss bar: name and remaining fraction, or null when hidden. */
+    open fun bossBar(t: Double): Pair<String, Double>? = null
+    /** Hotbar as the page's updateUI draws it: slot labels, tiers, counts and the selected slot. */
+    class Hotbar(val labels: Array<String>, val tiers: IntArray, val counts: IntArray, val sel: Int)
+    open fun hotbar(t: Double): Hotbar {
+        val sel = when (val h = bot.held) { "axe" -> 0; "pickaxe" -> 1; "sword" -> 2; "bow" -> 3; "torch" -> 7; is String -> -1; else -> 3 }
+        return Hotbar(arrayOf("斧", "ツルハシ", "剣", "弓", "木材", "丸石", "ガラス", "ランプ", "ダイヤ"),
+            IntArray(9) { s -> if (s <= 1) bot.tier else if (s == 2) 2 else 0 },
+            intArrayOf(0, 0, 0, 0, inv["planks"] ?: 0, inv["cobble"] ?: 0, inv["glass"] ?: 0, inv["lamp"] ?: 0, inv["diamond"] ?: 0), sel)
+    }
 
     fun followPlan(dist: Double, h: Double, side: Double, look: Double, fov: Double?, key: String): Plan {
         val b = bot.b; val fx0 = JM.sin(bot.yaw); val fz0 = JM.cos(bot.yaw)
@@ -477,10 +531,20 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
         camL.set(b.x + JM.sin(bot.yaw) * cy * 4, b.y + 1.62 - JM.sin(bot.pitch) * 4, b.z + JM.cos(bot.yaw) * cy * 4)
         return Plan("fps:$key", fov ?: 78.0, fps = true)
     }
-    fun orbitPlan(cx: Double, cy: Double, cz: Double, r: Double, h: Double, a0: Double, w: Double, t0: Double, t: Double, ly: Double, fov: Double?): Plan {
+    fun orbitPlan(cx: Double, cy: Double, cz: Double, r: Double, h: Double, a0: Double, w: Double, t0: Double, t: Double, ly: Double, fov: Double?, clip: Boolean = false): Plan {
         val a = a0 + w * (t - t0)
         camP.set(cx + JM.cos(a) * r, cy + h, cz + JM.sin(a) * r); camL.set(cx, cy + ly, cz)
-        return Plan("orbit:${jsNum(t0)}", fov ?: 62.0)
+        return Plan("orbit:${jsNum(t0)}", fov ?: 62.0, clip = clip)
+    }
+    fun battlePlan(tx: Double, ty: Double, tz: Double, key: String, dist: Double, h: Double, side: Double): Plan {
+        val b = bot.b; val dx = tx - b.x; val dz = tz - b.z; val d = JM.hypot(dx, dz).let { if (it == 0.0) 1.0 else it }; val ux = dx / d; val uz = dz / d
+        camP.set(b.x - ux * dist - uz * side, b.y + h, b.z - uz * dist + ux * side)
+        camL.set(lerp(b.x, tx, .55), lerp(b.y + 1.2, ty, .6), lerp(b.z, tz, .55))
+        return Plan("battle:$key", 64.0, clip = true)
+    }
+    fun battlePlan(tg: Mob, key: String, dist: Double, h: Double, side: Double) = battlePlan(tg.b.x, tg.b.y, tg.b.z, key, dist, h, side)
+    fun flyPlan(k: Double, ax: Double, ay: Double, az: Double, bx: Double, by: Double, bz: Double, lx: Double, ly: Double, lz: Double, fov: Double?, key: String): Plan {
+        camP.set(lerp(ax, bx, k), lerp(ay, by, k), lerp(az, bz, k)); camL.set(lx, ly, lz); return Plan("fly:$key", fov ?: 60.0)
     }
     fun camSolid(x: Int, y: Int, z: Int): Boolean { val id = getB(x, y, z); return B.SOLID[id] == 1 && id != B.LEAVES }
     fun clipCam(fx0: Double, fy0: Double, fz0: Double) {
@@ -564,6 +628,7 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
         mobs.forEach { removeEnt(it.ent) }; mobs.clear()
         pigs.forEach { removeEnt(it.ent) }; pigs.clear()
         arrows.forEach { roots.remove(it.m) }; arrows.clear()
+        fireballs.forEach { roots.remove(it.m) }; fireballs.clear()
         for (k in listOf("logs", "planks", "cobble", "coal", "iron", "diamond", "glass", "lamp", "pork")) inv[k] = 0; inv["arrow"] = 64
         for (k in listOf("mined", "placed", "kills", "diamonds")) stats[k] = 0
         simT = 0.0; simClock = 0.0; rngS = Mulberry(4242); hurtFlash = 0.0

@@ -65,4 +65,4 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Episodes that play on the native engine instead of the WebView player. */
-val NATIVE_PARTS = setOf("p1")
+val NATIVE_PARTS = setOf("p1", "p2")

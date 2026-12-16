@@ -31,6 +31,8 @@ class Part1(world: World, gen: JSONObject, fx: Fx) : Sim(world, gen, fx) {
     val MTX = gen.getJSONObject("MT").getDouble("x"); val MTZ = gen.getJSONObject("MT").getDouble("z")
     var bossRef: Mob? = null; var towerTop: P3? = null
 
+    override val p1Rules = true
+
     init { mkBot() }
 
     override fun caveY() = MCY.toDouble()
@@ -461,7 +463,11 @@ class Part1(world: World, gen: JSONObject, fx: Fx) : Sim(world, gen, fx) {
         return orbitPlan(TOWX.toDouble(), PAD_Y + 16.0, TOWZ.toDouble(), lerp(20.0, 42.0, k2), lerp(14.0, 34.0, k2), .4, .08, T("victory"), t, lerp(8.0, 2.0, k2), 64.0)
     }
 
-    fun moodAt(t: Double): String = when {
+    override fun hotbar(t: Double) = super.hotbar(t).let { h -> h.tiers[2] = if (t >= T("craftD")) 3 else 2; h }
+
+    override fun bossBar(t: Double): Pair<String, Double>? { val br = bossRef ?: return null; return if (br.alive() && t >= T("boss") + 4) "ゾンビキング" to maxOf(0.0, br.hp / br.maxHp) else null }
+
+    override fun moodAt(t: Double): String = when {
         t < T("house") -> "calm"; t < T("houseEnd") -> "build"; t < T("mine") + 8 -> "calm"
         t < T("dia") - 18 -> "cave"; t < T("back") -> "wonder"; t < T("night") -> "calm"
         t < T("w1") - 4 -> "night"; t < T("dawn") - 6 -> "battle"; t < T("tower") -> "calm"

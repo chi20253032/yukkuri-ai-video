@@ -13,6 +13,7 @@ import java.nio.ByteOrder
 
 /**
  * Plays the episode's baked music loops and effects (rendered from the HTML player's own synth).
+ * Music files are shared (bgm_<mood>.wav) unless a part has its own (<part>_bgm_<mood>.wav).
  * Music: one looping AudioTrack per mood with a 1.6 s crossfade, started at (t*.37) % loop length like bgmTick.
  * Effects: SoundPool, with the same name mapping as the page's sfx().
  */
@@ -33,11 +34,12 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
         val files = ctx.assets.list("native/audio") ?: emptyArray()
         for (f in files) {
             if (f.startsWith("sfx_")) ctx.assets.openFd("native/audio/$f").use { ids[f.removePrefix("sfx_").removeSuffix(".wav")] = pool.load(it, 1) }
-            else if (f.startsWith(prefix + "bgm_")) {
+            else if (f.startsWith("bgm_") || f.startsWith(prefix + "bgm_")) {
                 val b = ctx.assets.open("native/audio/$f").use { it.readBytes() }
                 val bb = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN); sr = bb.getInt(24)
                 val n = (b.size - 44) / 2; val s = ShortArray(n); bb.position(44); bb.asShortBuffer().get(s)
-                pcm[f.removePrefix(prefix + "bgm_").removeSuffix(".wav")] = s
+                val key = f.removePrefix(prefix).removePrefix("bgm_").removeSuffix(".wav")
+                if (f.startsWith(prefix) || key !in pcm) pcm[key] = s
             }
         }
         main.post(object : Runnable { override fun run() { fade(); main.postDelayed(this, 50) } })
