@@ -32,6 +32,7 @@ class NativeViewerActivity : Activity() {
     private lateinit var view: GLSurfaceView
     private var seekT = 0.0
     private var traceMode = false
+    private var audio: NativeAudio? = null
     private var hud: HudView? = null; private var narr: Narrator? = null; private var ui: EpisodeUi? = null
     val hs = HudState()
     @Volatile var playing = true
@@ -78,7 +79,7 @@ class NativeViewerActivity : Activity() {
         if (!bake && !traceMode && assets.list("native")!!.contains("$part.ui.json")) {
             val u = EpisodeUi(JSONObject(assets.open(uiFile).bufferedReader().readText())); ui = u
             if (!intent.hasExtra("seek")) { val r = prefs.getFloat(part, 0f).toDouble(); if (r > 5 && r < u.end - 15) seekT = r }
-            narr = Narrator(this)
+            narr = Narrator(this); audio = NativeAudio(this, part + "_")
             val hv = HudView(this, u, hs); hud = hv
             val root = android.widget.FrameLayout(this); root.addView(view); root.addView(hv)
             hv.setOnTouchListener { v, e ->
@@ -95,15 +96,15 @@ class NativeViewerActivity : Activity() {
     }
 
     override fun onResume() { super.onResume(); view.onResume() }
-    override fun onPause() { super.onPause(); view.onPause(); narr?.stop(); if (ui != null) prefs.edit().putFloat(partId, hs.t.toFloat()).apply() }
-    override fun onDestroy() { super.onDestroy(); narr?.shutdown() }
+    override fun onPause() { super.onPause(); view.onPause(); narr?.stop(); audio?.stopMusic(); if (ui != null) prefs.edit().putFloat(partId, hs.t.toFloat()).apply() }
+    override fun onDestroy() { super.onDestroy(); narr?.shutdown(); audio?.release() }
 
     private inner class R(val part: String, val bake: Boolean) : GLSurfaceView.Renderer {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
         var done = false
         var sim: com.mintplay.mcultimate.engine.Sim? = null
-        var fx: Fx? = null; var acc = 0.0; var last = 0L
+        var fx: Fx? = null; var acc = 0.0; var last = 0L; var moodKey = ""
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             if (sim != null) return
@@ -129,7 +130,7 @@ class NativeViewerActivity : Activity() {
                     val dir = File(getExternalFilesDir(null), "m1"); dir.mkdirs(); File(dir, "trace.json").writeText(arr.toString()); File(dir, "done").writeText("1")
                     runOnUiThread { finish() }; return
                 }
-                sim = com.mintplay.mcultimate.engine.Part1(world, gen, f).also { it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
+                sim = com.mintplay.mcultimate.engine.Part1(world, gen, f).also { it.sfxHook = { n, a -> if (playing) audio?.sfx(n, a) };  it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
             }
         }
 
@@ -164,6 +165,8 @@ class NativeViewerActivity : Activity() {
                 val br = (sm as? Part1)?.bossRef
                 hs.bossFrac = if (br != null && br.alive() && sm.simT >= (sm as Part1).T("boss") + 4) maxOf(0.0, br.hp / br.maxHp) else -1.0
                 ui?.let { u -> narr?.update(u, sm.simT, playing && !hs.seeking) }
+                val mk = if (playing && !hs.seeking) ((sm as? Part1)?.moodAt(sm.simT) ?: "") else ""
+                if (mk != moodKey) { moodKey = mk; val tt = sm.simT; runOnUiThread { if (mk.isEmpty()) audio?.stopMusic() else audio?.bgm(mk, tt, true) } }
                 wr.rebuildDirty(3)
                 val b = sm.bot.b; val sk = sm.world.skyAt(kotlin.math.floor(b.x).toInt(), kotlin.math.floor(b.y + 1).toInt(), kotlin.math.floor(b.z).toInt())
                 val tr = lerp(14.0, 4.0, env.day * sk); val tr2 = if (sm.camFps) tr * 1.2 else tr
