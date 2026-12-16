@@ -28,7 +28,7 @@ class EpisodeUi(json: JSONObject) {
     val cards = json.getJSONArray("cards").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Card(o.getDouble("t"), o.getString("s"), o.getString("h"), o.getString("e")) } } }
     val banners = json.getJSONArray("banners").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Banner(o.getDouble("t"), o.getString("h"), o.getString("s")) } } }
     val crafts = json.getJSONArray("crafts").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->
-        Craft(o.getDouble("t0"), o.getDouble("t1"), o.getString("h"), o.getJSONArray("it").let { b -> (0 until b.length()).map { b.getJSONArray(it).let { q -> q.getString(0) to q.getString(1) } } }) } } }
+        Craft(o.getDouble("t0"), o.getDouble("t1"), o.getString("h"), o.getJSONArray("it").let { b -> (0 until b.length()).map { b.getJSONArray(it).let { q -> q.getString(0) to q.optString(1, "") } } }) } } }
     val objs = json.getJSONArray("objs").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Objective(o.getString("l"), o.getDouble("t")) } } }
     val end = json.getDouble("end")
     private val cine = json.getJSONArray("cine").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { q -> q.getDouble(0) to q.getDouble(1) } } }
