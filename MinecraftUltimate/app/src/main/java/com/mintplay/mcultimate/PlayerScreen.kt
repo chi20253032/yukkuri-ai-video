@@ -209,10 +209,10 @@ private fun Gate(ep: Episode, st: PlayerState, tv: Boolean, onResume: () -> Unit
             Text(ep.title, color = Palette.ink, fontSize = 28.sp, fontFamily = FontFamily.Monospace)
             Text(ep.desc, color = Palette.ink, fontSize = 14.sp)
             if (st.resume.isNotEmpty() && !st.loading) {
-                Btn(st.resume, primary = true, modifier = Modifier.fillMaxWidth().focusRequester(fr), onClick = onResume)
-                Btn("最初から再生", modifier = Modifier.fillMaxWidth(), onClick = onLoad)
+                Btn(st.resume, primary = true, enabled = !st.busy, modifier = Modifier.fillMaxWidth().focusRequester(fr), onClick = onResume)
+                Btn("最初から再生", enabled = !st.busy, modifier = Modifier.fillMaxWidth(), onClick = onLoad)
             } else {
-                Btn(if (st.loading) "準備中…" else "音声を生成して再生", primary = true, enabled = !st.loading,
+                Btn(when { st.loading -> "準備中…"; st.busy -> "ワールドを準備中…"; else -> "音声を生成して再生" }, primary = true, enabled = !st.loading && !st.busy,
                     modifier = Modifier.fillMaxWidth().focusRequester(fr), onClick = onLoad)
             }
             Text("再生前に、BGM・効果音・ナレーションをこの場で準備します（数秒〜数十秒）。",

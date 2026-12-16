@@ -18,6 +18,8 @@ data class PlayerState(
     val exploring: Boolean = false,
     /** Label of the page's "continue from m:ss" button, empty when there is nothing to resume. */
     val resume: String = "",
+    /** The page is still building its world: the load buttons are not usable yet. */
+    val busy: Boolean = false,
 )
 
 /** Thin, typed wrapper over the JavaScript the bundled player already exposes. */
@@ -67,11 +69,12 @@ class PlayerBridge(private val web: WebView) {
         var sp=document.getElementById('spd'),ch=document.getElementById('chap'),ex=document.getElementById('exp');
         var chs='';if(ch&&ch.options){for(var i=ch.options.length-1;i>0;i--){if(+ch.options[i].value<=m.t+.5){chs=ch.options[i].textContent;break;}}}
         var pb=document.getElementById('play');
-        return JSON.stringify({ready:!!(g&&g.hidden),loading:!!(ld&&ld.disabled&&!(g&&g.hidden)),
+        var rs=document.getElementById('resume'),gen=!!(ld&&/生成中/.test(ld.textContent))||!!(rs&&rs.disabled);
+        return JSON.stringify({ready:!!(g&&g.hidden),loading:gen&&!(g&&g.hidden),busy:!!(ld&&ld.disabled&&!gen),
           playing:!!(pb&&/停止|Pause/.test(pb.textContent)),t:m.t,end:m.TL.end,
           subs:on('cap'),sound:on('snd'),voice:on('voc'),speed:sp?sp.textContent:'1×',chapter:chs,
           exploring:!!(ex&&ex.getAttribute('aria-pressed')==='true'),
-          resume:(function(){var r=document.getElementById('resume');return r&&!r.disabled?r.textContent:'';})()});
+          resume:rs&&!rs.disabled?rs.textContent:''});
         """.trimIndent()
     ) { raw ->
         if (raw == null || raw == "null") return@js
@@ -86,7 +89,7 @@ class PlayerBridge(private val web: WebView) {
                     subs = o.optBoolean("subs", true), sound = o.optBoolean("sound", true),
                     voice = o.optBoolean("voice", true), speed = o.optString("speed", "1×"),
                     chapter = o.optString("chapter"), exploring = o.optBoolean("exploring"),
-                    resume = o.optString("resume"),
+                    resume = o.optString("resume"), busy = o.optBoolean("busy"),
                 )
             )
         } catch (_: Exception) { }

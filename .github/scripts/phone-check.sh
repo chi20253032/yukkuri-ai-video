@@ -26,5 +26,5 @@ adb logcat -d | grep -iE "chromium|mcultimate|AndroidRuntime" | tail -60
 sleep 25
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell am start -W -n com.mintplay.mcultimate/.MainActivity; sleep 8
 shot 5-library-again
-tap_text "再生" "2240 880"; sleep 12; shot 6-resume-gate
+tap_text "再生" "2240 880"; sleep 4; shot 6a-gate-early; sleep 25; shot 6-resume-gate
 tap_text "続きから再生.*" "1200 600"; sleep 40; shot 7-resumed; cdp "JSON.stringify({t:window.__mc&&window.__mc.t})"
