@@ -23,7 +23,7 @@ adb shell input tap 1200 540; sleep 3; shot 4-controls; cdp "$PROBE"
 adb shell dumpsys window windows | grep -E "Window #|mFrame=|mHasSurface|ParentFrame" | head -30
 adb logcat -d | grep -iE "chromium|mcultimate|AndroidRuntime" | tail -60
 # resume: play past 20 s, go back to the library, reopen the episode
-sleep 25
+cdp "window.__muSeek&&window.__muSeek(60);1"; sleep 8; cdp "JSON.stringify({t:window.__mc.t,saved:localStorage.getItem(\"mu-pos-part1\")})"
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell am start -W -n com.mintplay.mcultimate/.MainActivity; sleep 8
 shot 5-library-again
 tap_text "再生" "2240 880"; sleep 4; shot 6a-gate-early; sleep 25; shot 6-resume-gate
