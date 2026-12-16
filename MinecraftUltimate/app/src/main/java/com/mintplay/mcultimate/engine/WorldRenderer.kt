@@ -1,0 +1,256 @@
+package com.mintplay.mcultimate.engine
+
+import android.content.res.AssetManager
+import android.opengl.GLES30.*
+import android.opengl.Matrix
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Camera as the episode drives it: position, look-at target, vertical fov (degrees). */
+class CamState(val pos: Vec3 = Vec3(), val look: Vec3 = Vec3(0.0, 0.0, -1.0), var fov: Double = 70.0)
+
+/**
+ * GLES 3.0 port of the episode's three.js (r128) world rendering: block shader, water pass,
+ * sky dome, sun sprite and drifting clouds, drawn in three.js's sort order.
+ */
+class WorldRenderer(private val am: AssetManager, val world: World, val env: Env) {
+    companion object {
+        const val NEAR = .1f; const val FAR = 420f
+
+        const val BLOCK_VS = """#version 300 es
+precision highp float;
+in vec3 position; in vec2 uv; in vec3 light;
+uniform mat4 viewMatrix; uniform mat4 projectionMatrix;
+out vec2 vUv; out vec3 vL; out vec3 vW; out float vD;
+void main(){vUv=uv;vL=light;vec4 wp=vec4(position,1.);vW=wp.xyz;vec4 mv=viewMatrix*wp;vD=length(mv.xyz);gl_Position=projectionMatrix*mv;}"""
+
+        const val BLOCK_FS = """#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D map;uniform float uTime;uniform vec3 uSunD;uniform vec3 uAmb;uniform vec3 uFogC;uniform vec2 uFogR;uniform vec4 uLights[8];uniform float uAlpha;uniform float uMin;
+in vec2 vUv;in vec3 vL;in vec3 vW;in float vD;
+out vec4 fragColor;
+void main(){vec4 t=texture(map,vUv);if(t.a<.5)discard;vec3 tor=vec3(0.);
+for(int i=0;i<8;i++){float r=uLights[i].w;if(r>0.){float k=clamp(1.-distance(vW,uLights[i].xyz)/r,0.,1.);tor+=vec3(1.,.72,.42)*k*k*.95;}}
+vec3 nrm=normalize(cross(dFdx(vW),dFdy(vW)));
+float day=clamp(dot(uAmb,vec3(.333))*1.25,0.,1.);
+vec3 sunD=normalize(uSunD);float sun=max(dot(nrm,sunD),0.)*smoothstep(-.02,.25,sunD.y);
+vec2 cq=vW.xz*.035+vec2(uTime*.012,uTime*.007);float cl=sin(cq.x*2.1+sin(cq.y*1.7))*sin(cq.y*2.3+sin(cq.x*1.3));sun*=.62+.38*smoothstep(-.35,.25,cl);
+float side=.70+.30*abs(nrm.y)+.05*nrm.z;
+vec3 sky=uAmb*vL.y*(side+.62*sun*day);
+vec3 lit=(sky+tor+vec3(uMin))*(.28+.72*vL.x*vL.x)+vec3(vL.z)*1.15;
+lit=mix(lit,lit*vec3(.86,.92,1.08),(1.-vL.x)*.5*day);
+lit*=mix(vec3(1.),vec3(1.06,1.0,.92),sun*day*vL.y);
+float gr=fract(sin(dot(floor(vW-nrm*.01),vec3(12.9898,78.233,37.719)))*43758.5453);
+vec3 col=t.rgb*lit*(.955+.09*gr);
+if(uAlpha<.99){float w=sin(vW.x*1.7+uTime*1.3)*sin(vW.z*1.3-uTime*1.1);col+=vec3(.08,.12,.16)*smoothstep(.55,1.,w)*day;col=mix(col,col*vec3(.75,.9,1.1),.25);}
+float l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,1.12);
+col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14)*1.08;
+float fz=smoothstep(uFogR.x,uFogR.y,vD);fz=fz*fz*(3.-2.*fz);
+col=mix(col,uFogC,fz);fragColor=vec4(col,uAlpha);}"""
+
+        const val SKY_VS = """#version 300 es
+precision highp float;
+in vec3 position; uniform mat4 mvp; out vec3 vD;
+void main(){vD=position;gl_Position=mvp*vec4(position,1.);}"""
+        const val SKY_FS = """#version 300 es
+precision highp float;
+in vec3 vD;uniform vec3 uTop;uniform vec3 uBot;uniform vec3 uSunDir;uniform float uGlow; out vec4 fragColor;
+void main(){vec3 d=normalize(vD);float h=clamp(d.y,0.,1.);vec3 c=mix(uBot,uTop,pow(h,.5));float s=max(dot(d,normalize(uSunDir)),0.);
+c+=vec3(1.,.55,.25)*pow(s,8.)*uGlow*.5;c+=vec3(1.,.8,.55)*pow(s,70.)*uGlow;fragColor=vec4(c,1.);}"""
+
+        /** three.js SpriteMaterial (r128) without rotation, center (.5,.5). */
+        const val SPRITE_VS = """#version 300 es
+precision highp float;
+in vec3 position; in vec2 uv; uniform mat4 modelView; uniform mat4 projectionMatrix; uniform vec2 scale; out vec2 vUv;
+void main(){vUv=uv;vec4 mv=modelView*vec4(0.,0.,0.,1.);mv.xy+=position.xy*scale;gl_Position=projectionMatrix*mv;}"""
+        const val SPRITE_FS = """#version 300 es
+precision highp float;
+in vec2 vUv; uniform sampler2D map; uniform float opacity; out vec4 fragColor;
+void main(){vec4 c=vec4(1.,1.,1.,opacity);c*=texture(map,vUv);fragColor=c;}"""
+
+        /** three.js MeshBasicMaterial with a flat colour. */
+        const val BASIC_VS = """#version 300 es
+precision highp float;
+in vec3 position; uniform mat4 mvp; void main(){gl_Position=mvp*vec4(position,1.);}"""
+        const val BASIC_FS = """#version 300 es
+precision highp float;
+uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fragColor=vec4(diffuse,opacity);}"""
+    }
+
+    private var blockP = 0; private var skyP = 0; private var spriteP = 0; private var basicP = 0
+    private var atlasTex = 0; private var sunTex = 0
+    private val chunkO = arrayOfNulls<GlMesh>(world.NCX * world.NCZ)
+    private val chunkW = arrayOfNulls<GlMesh>(world.NCX * world.NCZ)
+    private lateinit var skyMesh: GlMesh; private lateinit var quad: GlMesh; private lateinit var box: GlMesh
+    private lateinit var mesher: Mesher
+    val lights = FloatArray(32)
+
+    private class Cloud(val sx: Double, val sy: Double, val sz: Double, val x: Double, val y: Double, val z: Double)
+    private val clouds = ArrayList<Cloud>()
+
+    private val view = FloatArray(16); private val proj = FloatArray(16); private val tmp = FloatArray(16)
+    private val model = FloatArray(16); private val mvp = FloatArray(16); private val vp = FloatArray(16)
+
+    fun init() {
+        blockP = Gl.program(BLOCK_VS, BLOCK_FS, "position", "uv", "light")
+        skyP = Gl.program(SKY_VS, SKY_FS, "position")
+        spriteP = Gl.program(SPRITE_VS, SPRITE_FS, "position", "uv")
+        basicP = Gl.program(BASIC_VS, BASIC_FS, "position")
+        atlasTex = Gl.texture(am, "native/atlas.png", false)
+        val atlasRows = Gl.loadRgba(am, "native/atlas.png").second / 16
+        sunTex = Gl.texture(am, "native/sun.png", true)
+        mesher = Mesher(world, atlasRows)
+        for (ci in chunkO.indices) rebuildChunk(ci)
+        skyMesh = sphere(300.0, 24, 14)
+        quad = GlMesh(floatArrayOf(-.5f, -.5f, 0f, 0f, 0f, .5f, -.5f, 0f, 1f, 0f, .5f, .5f, 0f, 1f, 1f, -.5f, .5f, 0f, 0f, 1f),
+            4, 5, intArrayOf(3, 2), intArrayOf(0, 1, 2, 0, 2, 3), 6)
+        box = boxGeometry()
+        val r = Mulberry(5)
+        repeat(30) {
+            val sx = 10 + r.next() * 16; val sy = 2.2; val sz = 8 + r.next() * 12
+            val x = r.next() * (world.W + 100) - 50; val z = r.next() * world.D * 1.2 - 10; val y = 72 + r.next() * 5
+            clouds.add(Cloud(sx, sy, sz, x, y, z))
+        }
+    }
+
+    fun rebuildChunk(ci: Int) {
+        chunkO[ci]?.delete(); chunkW[ci]?.delete(); chunkO[ci] = null; chunkW[ci] = null
+        val (o, w) = mesher.build(ci % world.NCX, ci / world.NCX)
+        if (o != null) chunkO[ci] = GlMesh(o.verts, o.vcount, 8, intArrayOf(3, 2, 3), o.index, o.icount)
+        if (w != null) chunkW[ci] = GlMesh(w.verts, w.vcount, 8, intArrayOf(3, 2, 3), w.index, w.icount)
+        world.dirty[ci] = false
+    }
+
+    /** Rebuilds up to [max] dirty chunks in index order, like rebuildDirty(max). */
+    fun rebuildDirty(max: Int): Int {
+        var n = 0
+        for (ci in chunkO.indices) if (world.dirty[ci]) { rebuildChunk(ci); if (++n >= max) break }
+        return n
+    }
+
+    /** three.js SphereGeometry(r, ws, hs) positions and indices. */
+    private fun sphere(r: Double, ws: Int, hs: Int): GlMesh {
+        val v = FloatArray((ws + 1) * (hs + 1) * 3); var k = 0
+        val grid = Array(hs + 1) { IntArray(ws + 1) }; var idx = 0
+        for (iy in 0..hs) {
+            val vv = iy.toDouble() / hs
+            for (ix in 0..ws) {
+                val u = ix.toDouble() / ws
+                v[k++] = (-r * cos(u * PI * 2) * sin(vv * PI)).toFloat()
+                v[k++] = (r * cos(vv * PI)).toFloat()
+                v[k++] = (r * sin(u * PI * 2) * sin(vv * PI)).toFloat()
+                grid[iy][ix] = idx++
+            }
+        }
+        val ind = ArrayList<Int>()
+        for (iy in 0 until hs) for (ix in 0 until ws) {
+            val a = grid[iy][ix + 1]; val b = grid[iy][ix]; val c = grid[iy + 1][ix]; val d = grid[iy + 1][ix + 1]
+            if (iy != 0) { ind.add(a); ind.add(b); ind.add(d) }
+            if (iy != hs - 1) { ind.add(b); ind.add(c); ind.add(d) }
+        }
+        return GlMesh(v, idx, 3, intArrayOf(3), ind.toIntArray(), ind.size)
+    }
+
+    /** three.js BoxGeometry(1,1,1): 6 faces of 4 vertices in px,nx,py,ny,pz,nz order. */
+    private fun boxGeometry(): GlMesh {
+        val v = ArrayList<Float>(); val ind = ArrayList<Int>()
+        fun plane(u: Int, w: Int, vAx: Int, udir: Int, vdir: Int, depth: Double) {
+            val n0 = v.size / 3
+            for (iy in 0..1) for (ix in 0..1) {
+                val p = DoubleArray(3)
+                p[u] = (ix - .5) * udir; p[vAx] = (iy - .5) * vdir; p[w] = depth / 2
+                v.add(p[0].toFloat()); v.add(p[1].toFloat()); v.add(p[2].toFloat())
+            }
+            val a = n0; val b = n0 + 2; val c = n0 + 3; val d = n0 + 1
+            ind.addAll(listOf(a, b, d, b, c, d))
+        }
+        plane(2, 0, 1, -1, -1, 1.0); plane(2, 0, 1, 1, -1, -1.0)
+        plane(0, 1, 2, 1, 1, 1.0); plane(0, 1, 2, 1, -1, -1.0)
+        plane(0, 2, 1, 1, -1, 1.0); plane(0, 2, 1, -1, -1, -1.0)
+        return GlMesh(v.toFloatArray(), v.size / 3, 3, intArrayOf(3), ind.toIntArray(), ind.size)
+    }
+
+    private fun u3(p: Int, n: String, v: Vec3) = glUniform3f(glGetUniformLocation(p, n), v.x.toFloat(), v.y.toFloat(), v.z.toFloat())
+    private fun u1(p: Int, n: String, v: Double) = glUniform1f(glGetUniformLocation(p, n), v.toFloat())
+    private fun m4(p: Int, n: String, m: FloatArray) = glUniformMatrix4fv(glGetUniformLocation(p, n), 1, false, m, 0)
+
+    /**
+     * Draws one frame into the bound framebuffer of size [w]x[h]. [env] must already be applied for
+     * the frame; [t] is the episode clock (cloud drift), [uTime] the shader animation clock.
+     */
+    fun render(cam: CamState, t: Double, uTime: Double, w: Int, h: Int) {
+        val c = cam.pos
+        Matrix.setLookAtM(view, 0, c.x.toFloat(), c.y.toFloat(), c.z.toFloat(),
+            cam.look.x.toFloat(), cam.look.y.toFloat(), cam.look.z.toFloat(), 0f, 1f, 0f)
+        Matrix.perspectiveM(proj, 0, cam.fov.toFloat(), w.toFloat() / h, NEAR, FAR)
+        Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
+
+        glViewport(0, 0, w, h)
+        glClearColor(env.clear.x.toFloat(), env.clear.y.toFloat(), env.clear.z.toFloat(), 1f)
+        glDepthMask(true); glColorMask(true, true, true, true)
+        glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glFrontFace(GL_CCW)
+        glDisable(GL_BLEND)
+
+        // sky dome (renderOrder -10, BackSide, no depth write)
+        if (env.showSky) {
+            glUseProgram(skyP)
+            Matrix.setIdentityM(model, 0); Matrix.translateM(model, 0, c.x.toFloat(), c.y.toFloat(), c.z.toFloat())
+            Matrix.multiplyMM(mvp, 0, vp, 0, model, 0); m4(skyP, "mvp", mvp)
+            u3(skyP, "uTop", env.skyTop); u3(skyP, "uBot", env.skyBot); u3(skyP, "uSunDir", env.sunDir); u1(skyP, "uGlow", env.glow)
+            glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); glDepthMask(false)
+            skyMesh.draw()
+            glDepthMask(true)
+        }
+
+        // opaque chunks
+        glUseProgram(blockP); blockUniforms(1.0, uTime)
+        glEnable(GL_CULL_FACE); glCullFace(GL_BACK)
+        for (m in chunkO) m?.draw()
+
+        // transparent pass: sprite (-9), clouds (0, far to near), water (2)
+        glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD)
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+        if (env.sunVisible) {
+            glUseProgram(spriteP); glDisable(GL_CULL_FACE); glDepthMask(false)
+            Matrix.setIdentityM(model, 0)
+            Matrix.translateM(model, 0, (c.x + env.sunDir.x * 250).toFloat(), (c.y + env.sunDir.y * 250).toFloat(), (c.z + env.sunDir.z * 250).toFloat())
+            Matrix.multiplyMM(tmp, 0, view, 0, model, 0); m4(spriteP, "modelView", tmp); m4(spriteP, "projectionMatrix", proj)
+            glUniform2f(glGetUniformLocation(spriteP, "scale"), 70f, 70f); u1(spriteP, "opacity", env.sunOpacity)
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, sunTex); glUniform1i(glGetUniformLocation(spriteP, "map"), 0)
+            quad.draw()
+            glDepthMask(true)
+        }
+        if (env.cloudsVisible) {
+            glUseProgram(basicP); glEnable(GL_CULL_FACE); glCullFace(GL_BACK); glDepthMask(true)
+            u3(basicP, "diffuse", env.cloudColor); u1(basicP, "opacity", .8)
+            val ord = clouds.indices.map { i ->
+                val cl = clouds[i]; val x = ((cl.x + t * 1.3 + 50) % (world.W + 100)) - 50
+                val p = floatArrayOf(x.toFloat(), cl.y.toFloat(), cl.z.toFloat(), 1f); val q = FloatArray(4)
+                Matrix.multiplyMV(q, 0, vp, 0, p, 0)
+                Triple(i, x, q[2] / q[3])
+            }.sortedWith(compareBy({ -it.third }, { it.first }))
+            for ((i, x, _) in ord) {
+                val cl = clouds[i]
+                Matrix.setIdentityM(model, 0); Matrix.translateM(model, 0, x.toFloat(), cl.y.toFloat(), cl.z.toFloat())
+                Matrix.scaleM(model, 0, cl.sx.toFloat(), cl.sy.toFloat(), cl.sz.toFloat())
+                Matrix.multiplyMM(mvp, 0, vp, 0, model, 0); m4(basicP, "mvp", mvp)
+                box.draw()
+            }
+        }
+        glUseProgram(blockP); blockUniforms(.62, uTime)
+        glDisable(GL_CULL_FACE); glDepthMask(false)
+        for (m in chunkW) m?.draw()
+        glDepthMask(true); glDisable(GL_BLEND)
+    }
+
+    private fun blockUniforms(alpha: Double, uTime: Double) {
+        m4(blockP, "viewMatrix", view); m4(blockP, "projectionMatrix", proj)
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, atlasTex); glUniform1i(glGetUniformLocation(blockP, "map"), 0)
+        u1(blockP, "uTime", uTime); u3(blockP, "uSunD", env.sunDir); u3(blockP, "uAmb", env.amb); u3(blockP, "uFogC", env.fogC)
+        glUniform2f(glGetUniformLocation(blockP, "uFogR"), env.fogNear.toFloat(), env.fogFar.toFloat())
+        glUniform4fv(glGetUniformLocation(blockP, "uLights"), 8, lights, 0)
+        u1(blockP, "uAlpha", alpha); u1(blockP, "uMin", env.uMin)
+    }
+}

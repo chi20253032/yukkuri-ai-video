@@ -1,0 +1,90 @@
+package com.mintplay.mcultimate.engine
+
+import java.io.DataInputStream
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.GZIPInputStream
+
+/** Voxel world: same layout and rules as the episode engine (index x + W*(z + D*y)). */
+class World(val W: Int = 128, val D: Int = 128, val H: Int = 64) {
+    companion object {
+        const val CH = 16
+        /** Loads a world baked by tools/bake/world.js. */
+        fun load(input: InputStream): World {
+            val all = GZIPInputStream(input).readBytes()
+            val bb = ByteBuffer.wrap(all).order(ByteOrder.LITTLE_ENDIAN)
+            val magic = String(all, 0, 4)
+            require(magic == "MUW1") { "bad world file" }
+            bb.position(4)
+            val w = World(bb.int, bb.int, bb.int)
+            bb.get(w.blocks)
+            for (i in 0 until w.W * w.D) w.topY[i] = bb.short.toInt()
+            w.baseBlocks = w.blocks.copyOf(); w.baseTop = w.topY.copyOf()
+            return w
+        }
+    }
+
+    val NCX = W / CH
+    val NCZ = D / CH
+    val blocks = ByteArray(W * D * H)
+    val topY = IntArray(W * D)
+    var baseBlocks: ByteArray = ByteArray(0)
+    var baseTop: IntArray = IntArray(0)
+    val dirty = BooleanArray(NCX * NCZ) { true }
+    val edited = BooleanArray(NCX * NCZ)
+    /** 0 overworld, 1 nether, 2 the End, 3 outer islands / mansion forest (per part). */
+    var DIM = 0
+
+    fun id(x: Int, y: Int, z: Int): Int = blocks[x + W * (z + D * y)].toInt() and 0xff
+
+    fun getB(x: Int, y: Int, z: Int): Int {
+        if (x < 0 || x >= W || z < 0 || z >= D || y < 0) return B.STONE
+        if (y >= H) return 0
+        return id(x, y, z)
+    }
+
+    fun isSolid(x: Int, y: Int, z: Int) = B.SOLID[getB(x, y, z)] == 1
+
+    fun rawSet(x: Int, y: Int, z: Int, id: Int) {
+        if (x < 0 || x >= W || z < 0 || z >= D || y < 0 || y >= H) return
+        blocks[x + W * (z + D * y)] = id.toByte()
+    }
+
+    fun markDirty(x: Int, z: Int) {
+        val cx = x shr 4; val cz = z shr 4
+        if (cx < 0 || cz < 0 || cx >= NCX || cz >= NCZ) return
+        fun m(i: Int) { dirty[i] = true; edited[i] = true }
+        m(cz * NCX + cx)
+        if ((x and 15) == 0 && cx > 0) m(cz * NCX + cx - 1)
+        if ((x and 15) == 15 && cx < NCX - 1) m(cz * NCX + cx + 1)
+        if ((z and 15) == 0 && cz > 0) m((cz - 1) * NCX + cx)
+        if ((z and 15) == 15 && cz < NCZ - 1) m((cz + 1) * NCX + cx)
+    }
+
+    private fun countsAsTop(id: Int) = id != 0 && id != B.WATER && id != B.LEAVES
+
+    fun recalcTop(x: Int, z: Int) {
+        var y = H - 1
+        while (y > 0 && !countsAsTop(id(x, y, z))) y--
+        topY[x + W * z] = y
+    }
+
+    fun setB(x: Int, y: Int, z: Int, id: Int) {
+        if (x < 0 || x >= W || z < 0 || z >= D || y < 0 || y >= H) return
+        blocks[x + W * (z + D * y)] = id.toByte()
+        val k = x + W * z
+        if (countsAsTop(id)) { if (y > topY[k]) topY[k] = y } else if (y >= topY[k]) recalcTop(x, z)
+        markDirty(x, z)
+    }
+
+    /** Sky exposure used for block lighting (1 = open sky). */
+    fun skyAt(x: Int, y: Int, z: Int): Double {
+        if (DIM >= 1) return 1.0
+        if (x < 0 || x >= W || z < 0 || z >= D) return 1.0
+        val d = topY[x + W * z] - y
+        return if (d < 0) 1.0 else maxOf(.06, 1.0 - d * .18)
+    }
+
+    fun resetToBase() { baseBlocks.copyInto(blocks); baseTop.copyInto(topY); dirty.fill(true) }
+}
