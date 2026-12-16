@@ -1,0 +1,157 @@
+package com.mintplay.mcultimate
+
+import android.content.Context
+import android.graphics.*
+import android.speech.tts.TextToSpeech
+import android.view.View
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/** Snapshot of the simulation the overlay draws; written by the GL thread, read by the UI thread. */
+class HudState {
+    @Volatile var t = 0.0; @Volatile var hp = 20.0; @Volatile var heldSlot = 0; @Volatile var tier = 0
+    @Volatile var counts = IntArray(9); @Volatile var mined = 0; @Volatile var placed = 0; @Volatile var kills = 0; @Volatile var diamonds = 0
+    @Volatile var bossFrac = -1.0; @Volatile var fps = false; @Volatile var hurt = 0.0; @Volatile var day = 1.0
+    @Volatile var playing = true; @Volatile var seeking = false; @Volatile var bx = 0; @Volatile var by = 0; @Volatile var bz = 0
+}
+
+class EpisodeUi(json: JSONObject) {
+    class Line(val t: Double, val dur: Double, val text: String)
+    class Card(val t: Double, val s: String, val h: String, val e: String)
+    class Banner(val t: Double, val h: String, val s: String)
+    class Craft(val t0: Double, val t1: Double, val h: String, val it: List<Pair<String, String>>)
+    class Objective(val l: String, val t: Double)
+    val lines = json.getJSONArray("lines").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Line(o.getDouble("t"), o.optDouble("dur", 3.0), o.getString("text")) } } }
+    val cards = json.getJSONArray("cards").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Card(o.getDouble("t"), o.getString("s"), o.getString("h"), o.getString("e")) } } }
+    val banners = json.getJSONArray("banners").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Banner(o.getDouble("t"), o.getString("h"), o.getString("s")) } } }
+    val crafts = json.getJSONArray("crafts").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->
+        Craft(o.getDouble("t0"), o.getDouble("t1"), o.getString("h"), o.getJSONArray("it").let { b -> (0 until b.length()).map { b.getJSONArray(it).let { q -> q.getString(0) to q.getString(1) } } }) } } }
+    val objs = json.getJSONArray("objs").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Objective(o.getString("l"), o.getDouble("t")) } } }
+    val end = json.getDouble("end")
+    private val cine = json.getJSONArray("cine").let { a -> DoubleArray(a.length()) { a.getDouble(it) } }
+    val chapters = cards.map { it.t }
+    fun lineAt(t: Double): Int { var r = -1; for (i in lines.indices) if (lines[i].t <= t) r = i else break; return r }
+    fun cineAt(t: Double) = t < 34 || (t > cine[0] - 25 && t < cine[0] + 8) || (t > cine[1] - 8 && t < cine[2]) || t > cine[3] + 2
+}
+
+/** Japanese narration through the platform TTS, triggered as the playhead crosses each line. */
+class Narrator(ctx: Context) : TextToSpeech.OnInitListener {
+    private val tts = TextToSpeech(ctx, this); @Volatile private var ok = false
+    var enabled = true; var lastIdx = -1
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) { tts.setLanguage(Locale.JAPANESE); tts.setSpeechRate(1.12f); tts.setPitch(1.2f); ok = true }
+    }
+    fun update(ui: EpisodeUi, t: Double, playing: Boolean) {
+        val li = ui.lineAt(t)
+        if (!playing) return
+        if (li != lastIdx) {
+            lastIdx = li
+            if (li >= 0 && t - ui.lines[li].t < .8 && ok && enabled) tts.speak(ui.lines[li].text, TextToSpeech.QUEUE_FLUSH, null, "l$li")
+        }
+    }
+    fun resync(ui: EpisodeUi, t: Double) { lastIdx = ui.lineAt(t); if (ok) tts.stop() }
+    fun stop() { if (ok) tts.stop() }
+    fun shutdown() { tts.shutdown() }
+}
+
+/** Canvas overlay: chapter cards, banners, crafting panel, objectives, hearts, hotbar, boss bar, subtitles. */
+class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
+    private val dp = ctx.resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
+    var capOn = true
+    private val SLOT_NAMES = arrayOf("斧", "ツルハシ", "剣", "弓", "木材", "丸石", "ガラス", "ランプ", "ダイヤ")
+    private val TIER_COL = intArrayOf(0xFF9C7A4A.toInt(), 0xFF8E8E8E.toInt(), 0xFFD8D8D8.toInt(), 0xFF5BE3D9.toInt())
+
+    private fun fmt(t: Double): String { val s = max(0, t.toInt()); return "%d:%02d".format(s / 60, s % 60) }
+    private fun text(c: Canvas, s: String, x: Float, y: Float, size: Float, col: Int, align: Paint.Align = Paint.Align.LEFT, shadow: Boolean = true) {
+        tp.textSize = size * dp; tp.textAlign = align
+        if (shadow) { tp.color = 0xC0000000.toInt(); c.drawText(s, x + 1.5f * dp, y + 1.5f * dp, tp) }
+        tp.color = col; c.drawText(s, x, y, tp)
+    }
+    private fun box(c: Canvas, l: Float, t: Float, r: Float, b: Float, col: Int, rad: Float = 8f) { p.color = col; c.drawRoundRect(l, t, r, b, rad * dp, rad * dp, p) }
+    private fun sstep(a: Double, b: Double, x: Double) = min(1.0, max(0.0, (x - a) / (b - a))).let { it * it * (3 - 2 * it) }
+
+    override fun onDraw(c: Canvas) {
+        val t = st.t; val W = width.toFloat(); val H = height.toFloat(); val u = dp
+        val cine = ui.cineAt(t)
+        if (cine) { p.color = Color.BLACK; c.drawRect(0f, 0f, W, H * .09f, p); c.drawRect(0f, H * .91f, W, H, p) }
+        if (!cine) {
+            // objectives
+            var y = 22 * u
+            box(c, 10 * u, 10 * u, 170 * u, (18 + ui.objs.size * 20) * u, 0x66000000)
+            for (o in ui.objs) { val dn = t >= o.t; y += 20 * u; text(c, (if (dn) "✔ " else "□ ") + o.l, 18 * u, y - 2 * u, 13f, if (dn) 0xFF8CF08C.toInt() else Color.WHITE) }
+            // clock / coords
+            text(c, "X ${st.bx}  Y ${st.by}  Z ${st.bz}", W - 12 * u, 24 * u, 12f, Color.WHITE, Paint.Align.RIGHT)
+            // hearts
+            val hx = W / 2 - 150 * u; val hy = H - 74 * u
+            for (h in 0 until 10) { val cl = if (st.hp >= 2 * h + 2) 0xFFE53935.toInt() else if (st.hp >= 2 * h + 1) 0xFFEF9A9A.toInt() else 0x55FFFFFF
+                p.color = cl; c.drawRect(hx + h * 15 * u, hy, hx + h * 15 * u + 11 * u, hy + 11 * u, p) }
+            text(c, "Lv ${st.mined / 12}", W / 2 + 150 * u, hy + 10 * u, 12f, 0xFF9CFF6A.toInt(), Paint.Align.RIGHT)
+            // hotbar
+            val sw = 34 * u; val x0 = W / 2 - sw * 4.5f; val y0 = H - 54 * u
+            box(c, x0 - 3 * u, y0 - 3 * u, x0 + sw * 9 + 3 * u, y0 + sw + 3 * u, 0x88000000.toInt(), 4f)
+            for (s in 0 until 9) {
+                val l = x0 + s * sw; val tier = if (s <= 1) st.tier else if (s == 2) (if (t >= ui.crafts.last().t0) 3 else 2) else 0
+                p.color = if (s <= 3) TIER_COL[min(3, tier)] else 0xFF6D5B45.toInt(); c.drawRect(l + 7 * u, y0 + 7 * u, l + sw - 7 * u, y0 + sw - 7 * u, p)
+                text(c, SLOT_NAMES[s].take(2), l + sw / 2, y0 + sw / 2 + 4 * u, 9f, Color.WHITE, Paint.Align.CENTER)
+                if (st.counts[s] > 0) text(c, st.counts[s].toString(), l + sw - 3 * u, y0 + sw - 3 * u, 10f, Color.WHITE, Paint.Align.RIGHT)
+                if (s == st.heldSlot) { p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = Color.WHITE; c.drawRect(l + 1 * u, y0 + 1 * u, l + sw - 1 * u, y0 + sw - 1 * u, p); p.style = Paint.Style.FILL }
+            }
+            if (st.fps) { p.color = 0xCCFFFFFF.toInt(); c.drawRect(W / 2 - 8 * u, H / 2 - 1 * u, W / 2 + 8 * u, H / 2 + 1 * u, p); c.drawRect(W / 2 - 1 * u, H / 2 - 8 * u, W / 2 + 1 * u, H / 2 + 8 * u, p) }
+        }
+        // boss bar
+        if (st.bossFrac >= 0) {
+            text(c, "ゾンビキング", W / 2, 30 * u, 14f, 0xFFFF8A80.toInt(), Paint.Align.CENTER)
+            box(c, W / 2 - 160 * u, 36 * u, W / 2 + 160 * u, 46 * u, 0x88000000.toInt(), 3f)
+            box(c, W / 2 - 160 * u, 36 * u, W / 2 - 160 * u + (320 * u * st.bossFrac).toFloat(), 46 * u, 0xFFE53935.toInt(), 3f)
+        }
+        // chapter card
+        for (cd in ui.cards) if (t >= cd.t && t - cd.t < 5.2) {
+            val a = (min(sstep(0.0, .6, t - cd.t), 1 - sstep(4.4, 5.2, t - cd.t)) * 255).toInt()
+            box(c, W / 2 - 220 * u, H / 2 - 70 * u, W / 2 + 220 * u, H / 2 + 60 * u, Color.argb(a * 170 / 255, 0, 0, 0), 14f)
+            text(c, cd.s, W / 2, H / 2 - 38 * u, 14f, Color.argb(a, 120, 230, 200), Paint.Align.CENTER)
+            text(c, cd.h, W / 2, H / 2 + 4 * u, 30f, Color.argb(a, 255, 255, 255), Paint.Align.CENTER)
+            text(c, cd.e, W / 2, H / 2 + 38 * u, 15f, Color.argb(a, 230, 230, 230), Paint.Align.CENTER)
+        }
+        // banner
+        for (b in ui.banners) if (t >= b.t && t - b.t < 3.4) {
+            val a = (min(sstep(0.0, .3, t - b.t), 1 - sstep(2.9, 3.4, t - b.t)) * 255).toInt()
+            text(c, b.h, W / 2, H * .3f, 36f, Color.argb(a, 255, 214, 79), Paint.Align.CENTER)
+            text(c, b.s, W / 2, H * .3f + 30 * u, 16f, Color.argb(a, 255, 255, 255), Paint.Align.CENTER)
+        }
+        // crafting panel
+        for (cr in ui.crafts) if (t >= cr.t0 && t < cr.t1) {
+            val top = H * .2f; box(c, W - 260 * u, top, W - 14 * u, top + (40 + cr.it.size * 24) * u, 0xAA000000.toInt())
+            text(c, cr.h, W - 246 * u, top + 26 * u, 16f, 0xFFFFD54F.toInt())
+            cr.it.forEachIndexed { i, q -> text(c, q.first, W - 246 * u, top + (52 + i * 24) * u, 13f, Color.WHITE); text(c, q.second, W - 24 * u, top + (52 + i * 24) * u, 13f, 0xFF8CF08C.toInt(), Paint.Align.RIGHT) }
+        }
+        // end stats
+        if (t >= ui.end - 11) {
+            box(c, W / 2 - 180 * u, H / 2 - 80 * u, W / 2 + 180 * u, H / 2 + 80 * u, 0xAA000000.toInt(), 14f)
+            text(c, "RESULT", W / 2, H / 2 - 48 * u, 20f, 0xFFFFD54F.toInt(), Paint.Align.CENTER)
+            val rows = listOf("掘ったブロック" to st.mined, "置いたブロック" to st.placed, "倒した敵" to st.kills, "ダイヤ" to st.diamonds)
+            rows.forEachIndexed { i, r -> text(c, r.first, W / 2 - 150 * u, H / 2 - 16 * u + i * 26 * u, 15f, Color.WHITE); text(c, r.second.toString(), W / 2 + 150 * u, H / 2 - 16 * u + i * 26 * u, 15f, Color.WHITE, Paint.Align.RIGHT) }
+        }
+        // subtitles
+        val li = ui.lineAt(t)
+        if (capOn && li >= 0 && t < ui.lines[li].t + ui.lines[li].dur) {
+            val s = ui.lines[li].text; tp.textSize = 19f * u; val tw = tp.measureText(s)
+            val by = if (cine) H * .91f - 14 * u else H - 92 * u
+            box(c, W / 2 - tw / 2 - 16 * u, by - 30 * u, W / 2 + tw / 2 + 16 * u, by + 10 * u, 0xB0000000.toInt())
+            text(c, s, W / 2, by - 3 * u, 19f, Color.WHITE, Paint.Align.CENTER, false)
+        }
+        // hurt flash / fades
+        if (st.hurt > 0.01) { p.color = Color.argb((st.hurt * .8 * 120).toInt(), 255, 0, 0); c.drawRect(0f, 0f, W, H, p) }
+        val fade = min(1.0, (1 - sstep(0.0, 1.6, t)) + sstep(ui.end - 3.5, ui.end, t))
+        if (fade > 0.005) { p.color = Color.argb((fade * 255).toInt(), 0, 0, 0); c.drawRect(0f, 0f, W, H, p) }
+        // paused / seeking indicator and time
+        if (!st.playing || st.seeking) {
+            box(c, W / 2 - 110 * u, H - 40 * u - 46 * u, W / 2 + 110 * u, H - 40 * u, 0xAA000000.toInt())
+            text(c, (if (st.seeking) "読み込み中… " else "⏸ 一時停止  ") + fmt(t) + " / " + fmt(ui.end), W / 2, H - 56 * u, 15f, Color.WHITE, Paint.Align.CENTER)
+        }
+        postInvalidateOnAnimation()
+    }
+}

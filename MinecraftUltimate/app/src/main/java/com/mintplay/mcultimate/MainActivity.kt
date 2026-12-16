@@ -37,7 +37,10 @@ class MainActivity : ComponentActivity() {
             val open = Catalog.all.firstOrNull { it.id == openId }
             MuTheme(tv = isTv) {
                 if (open == null) {
-                    LibraryScreen(tv = isTv, onOpen = { openId = it.id })
+                    LibraryScreen(tv = isTv, onOpen = {
+                        if (it.id in NATIVE_PARTS) startActivity(android.content.Intent(this, NativeViewerActivity::class.java).putExtra("part", it.id))
+                        else openId = it.id
+                    })
                 } else {
                     BackHandler { openId = null }
                     PlayerScreen(episode = open, tv = isTv, onBack = { openId = null })
@@ -60,3 +63,6 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) immersive()
     }
 }
+
+/** Episodes that play on the native engine instead of the WebView player. */
+val NATIVE_PARTS = setOf("p1")

@@ -7,6 +7,7 @@ import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
 import android.view.WindowManager
 import com.mintplay.mcultimate.engine.*
 import com.mintplay.mcultimate.engine.Models
@@ -31,6 +32,35 @@ class NativeViewerActivity : Activity() {
     private lateinit var view: GLSurfaceView
     private var seekT = 0.0
     private var traceMode = false
+    private var hud: HudView? = null; private var narr: Narrator? = null; private var ui: EpisodeUi? = null
+    val hs = HudState()
+    @Volatile var playing = true
+    @Volatile var seekReq = -1.0
+    private var partId = "p1"
+    private val prefs by lazy { getSharedPreferences("native_resume", MODE_PRIVATE) }
+
+    fun seekTo(t: Double) { val u = ui ?: return; seekReq = t.coerceIn(0.0, u.end - 1); hs.seeking = true; narr?.stop() }
+    fun togglePlay() { playing = !playing; hs.playing = playing; if (!playing) narr?.stop() }
+    fun chapter(dir: Int) {
+        val u = ui ?: return; val t = hs.t
+        val target = if (dir > 0) u.chapters.firstOrNull { it > t + 1 } else u.chapters.lastOrNull { it < t - 3 } ?: 0.0
+        if (target != null) seekTo(target)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (ui == null) return super.onKeyDown(keyCode, event)
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_SPACE,
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> togglePlay()
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> seekTo(hs.t - 10)
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seekTo(hs.t + 10)
+            android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> chapter(1)
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> chapter(-1)
+            android.view.KeyEvent.KEYCODE_C -> hud?.capOn = !(hud?.capOn ?: true)
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        return true
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,12 +71,32 @@ class NativeViewerActivity : Activity() {
         view.setEGLContextClientVersion(3)
         view.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
         seekT = intent.getFloatExtra("seek", 0f).toDouble(); traceMode = intent.getBooleanExtra("trace", false)
+        partId = part
+        view.preserveEGLContextOnPause = true
         view.setRenderer(R(part, bake))
-        setContentView(view)
+        val uiFile = "native/$part.ui.json"
+        if (!bake && !traceMode && assets.list("native")!!.contains("$part.ui.json")) {
+            val u = EpisodeUi(JSONObject(assets.open(uiFile).bufferedReader().readText())); ui = u
+            if (!intent.hasExtra("seek")) { val r = prefs.getFloat(part, 0f).toDouble(); if (r > 5 && r < u.end - 15) seekT = r }
+            narr = Narrator(this)
+            val hv = HudView(this, u, hs); hud = hv
+            val root = android.widget.FrameLayout(this); root.addView(view); root.addView(hv)
+            hv.setOnTouchListener { v, e ->
+                if (e.action == android.view.MotionEvent.ACTION_UP) {
+                    val x = e.x / v.width
+                    when { x < .25f -> seekTo(hs.t - 10); x > .75f -> seekTo(hs.t + 10); else -> togglePlay() }
+                }
+                true
+            }
+            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+            if (android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+            setContentView(root)
+        } else setContentView(view)
     }
 
     override fun onResume() { super.onResume(); view.onResume() }
-    override fun onPause() { super.onPause(); view.onPause() }
+    override fun onPause() { super.onPause(); view.onPause(); narr?.stop(); if (ui != null) prefs.edit().putFloat(partId, hs.t.toFloat()).apply() }
+    override fun onDestroy() { super.onDestroy(); narr?.shutdown() }
 
     private inner class R(val part: String, val bake: Boolean) : GLSurfaceView.Renderer {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
@@ -56,6 +106,7 @@ class NativeViewerActivity : Activity() {
         var fx: Fx? = null; var acc = 0.0; var last = 0L
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+            if (sim != null) return
             val pn = part.removePrefix("p").toInt()
             env = Env(pn)
             val world = assets.open("native/$part.muw").use { World.load(it) }.also { it.part = pn }
@@ -89,11 +140,30 @@ class NativeViewerActivity : Activity() {
             val s = (SystemClock.uptimeMillis() - t0) / 1000.0
             val sm = sim
             if (sm != null) {
-                val now = SystemClock.uptimeMillis(); val dt = if (last == 0L) 0.0 else minOf((now - last) / 1000.0, .25); last = now
-                acc += dt; val STEP = 1.0 / 60
-                while (acc >= STEP) { acc -= STEP; sm.simStep(STEP); sm.updateCamera(STEP, sm.simT, false) }
-                if (sm.simT > endT + 5) { sm.resetSim(); sm.updateCamera(0.0, 0.0, true) }
+                val STEP = 1.0 / 60
+                val sr = seekReq
+                if (sr >= 0) {
+                    seekReq = -1.0; sm.resetSim(); fx!!.debris.clear(); fx!!.sparks.clear(); sm.FAST = true
+                    while (sm.simT < sr) sm.simStep(STEP)
+                    sm.FAST = false; wr.rebuildDirty(99999); sm.updateCamera(0.0, sm.simT, true); acc = 0.0
+                    narr?.resync(ui!!, sm.simT); hs.seeking = false
+                }
+                val now = SystemClock.uptimeMillis(); var dt = if (last == 0L) 0.0 else minOf((now - last) / 1000.0, .1); last = now
+                if (!playing) dt = 0.0
+                acc = minOf(acc + dt, .5)
+                while (acc >= STEP) { acc -= STEP; sm.simStep(STEP) }
+                if (sm.simT >= endT) { sm.simT = endT; if (playing) runOnUiThread { if (playing) togglePlay() } }
+                sm.updateCamera(dt, sm.simT, false)
                 val ff = fx!!; ff.debris.update(dt); ff.sparks.update(dt)
+                // HUD snapshot
+                hs.t = sm.simT; hs.hp = sm.bot.hp; hs.tier = sm.bot.tier; hs.fps = sm.camFps; hs.hurt = sm.hurtFlash
+                hs.heldSlot = when (val hh = sm.bot.held) { "axe" -> 0; "pickaxe" -> 1; "sword" -> 2; "bow" -> 3; "torch" -> 7; is String -> 3; B.COBBLE, B.OBS -> 3; else -> 3 }
+                val inv = sm.inv; hs.counts = intArrayOf(0, 0, 0, 0, inv["planks"] ?: 0, inv["cobble"] ?: 0, inv["glass"] ?: 0, inv["lamp"] ?: 0, inv["diamond"] ?: 0)
+                hs.mined = sm.stats["mined"] ?: 0; hs.placed = sm.stats["placed"] ?: 0; hs.kills = sm.stats["kills"] ?: 0; hs.diamonds = sm.stats["diamonds"] ?: 0
+                hs.bx = kotlin.math.floor(sm.bot.b.x).toInt(); hs.by = kotlin.math.floor(sm.bot.b.y).toInt(); hs.bz = kotlin.math.floor(sm.bot.b.z).toInt()
+                val br = (sm as? Part1)?.bossRef
+                hs.bossFrac = if (br != null && br.alive() && sm.simT >= (sm as Part1).T("boss") + 4) maxOf(0.0, br.hp / br.maxHp) else -1.0
+                ui?.let { u -> narr?.update(u, sm.simT, playing && !hs.seeking) }
                 wr.rebuildDirty(3)
                 val b = sm.bot.b; val sk = sm.world.skyAt(kotlin.math.floor(b.x).toInt(), kotlin.math.floor(b.y + 1).toInt(), kotlin.math.floor(b.z).toInt())
                 val tr = lerp(14.0, 4.0, env.day * sk); val tr2 = if (sm.camFps) tr * 1.2 else tr
