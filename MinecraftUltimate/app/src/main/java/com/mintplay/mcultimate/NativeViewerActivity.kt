@@ -32,6 +32,7 @@ class NativeViewerActivity : Activity() {
     private lateinit var view: GLSurfaceView
     private var seekT = 0.0
     private var traceMode = false
+    private var snapMode = false
     private var audio: NativeAudio? = null
     private var hud: HudView? = null; private var narr: Narrator? = null; private var ui: EpisodeUi? = null
     val hs = HudState()
@@ -71,7 +72,7 @@ class NativeViewerActivity : Activity() {
         view = GLSurfaceView(this)
         view.setEGLContextClientVersion(3)
         view.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
-        seekT = intent.getFloatExtra("seek", 0f).toDouble(); traceMode = intent.getBooleanExtra("trace", false)
+        seekT = intent.getFloatExtra("seek", 0f).toDouble(); traceMode = intent.getBooleanExtra("trace", false); snapMode = intent.getBooleanExtra("snap", false)
         partId = part
         view.preserveEGLContextOnPause = true
         view.setRenderer(R(part, bake))
@@ -184,7 +185,10 @@ class NativeViewerActivity : Activity() {
                     if (j < ls.size) { val q = ls[j]; L[o] = (q.x + .5f); L[o + 1] = (q.y + .5f); L[o + 2] = (q.z + .5f); L[o + 3] = q.r.toFloat() }
                     else { L[o] = 0f; L[o + 1] = 0f; L[o + 2] = 0f; L[o + 3] = 0f } }
                 val c = CamState(sm.renderPos, sm.cam.look, sm.cam.fov)
+                val fS = SystemClock.uptimeMillis()
                 wr.render(c, sm.simT, s, w, h, sm.roots, listOf(ff.debris, ff.sparks))
+                if (frameN <= 6) { glFinish(); android.util.Log.i("MU", "frame $frameN render ${SystemClock.uptimeMillis() - fS} ms ${w}x$h") }
+                if (snapMode && frameN == 4) snapFrame()
                 return
             }
             val t = (s * 8) % endT
@@ -192,6 +196,16 @@ class NativeViewerActivity : Activity() {
             cam.pos.set(64 + cos(a) * 70, 52.0, 64 + sin(a) * 70); cam.look.set(64.0, 22.0, 64.0); cam.fov = 70.0
             env.apply(t, 0)
             wr.render(cam, t, s, w, h)
+        }
+
+        /** Saves the frame just drawn to the default framebuffer as m1/live.png (emulator check). */
+        fun snapFrame() {
+            val px = ByteBuffer.allocateDirect(w * h * 4); glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); px.rewind(); bmp.copyPixelsFromBuffer(px)
+            val m = android.graphics.Matrix().apply { preScale(1f, -1f) }; val fl = Bitmap.createBitmap(bmp, 0, 0, w, h, m, false)
+            val dir = File(getExternalFilesDir(null), "m1"); dir.mkdirs()
+            File(dir, "live.png").outputStream().use { fl.compress(Bitmap.CompressFormat.PNG, 90, it) }; File(dir, "done").writeText("1")
+            android.util.Log.i("MU", "snap saved")
         }
 
         /** Renders each check view at 960x540 with 4x MSAA and saves it as PNG. */
