@@ -31,10 +31,10 @@ class EpisodeUi(json: JSONObject) {
         Craft(o.getDouble("t0"), o.getDouble("t1"), o.getString("h"), o.getJSONArray("it").let { b -> (0 until b.length()).map { b.getJSONArray(it).let { q -> q.getString(0) to q.getString(1) } } }) } } }
     val objs = json.getJSONArray("objs").let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o -> Objective(o.getString("l"), o.getDouble("t")) } } }
     val end = json.getDouble("end")
-    private val cine = json.getJSONArray("cine").let { a -> DoubleArray(a.length()) { a.getDouble(it) } }
+    private val cine = json.getJSONArray("cine").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { q -> q.getDouble(0) to q.getDouble(1) } } }
     val chapters = cards.map { it.t }
     fun lineAt(t: Double): Int { var r = -1; for (i in lines.indices) if (lines[i].t <= t) r = i else break; return r }
-    fun cineAt(t: Double) = t < 34 || (t > cine[0] - 25 && t < cine[0] + 8) || (t > cine[1] - 8 && t < cine[2]) || t > cine[3] + 2
+    fun cineAt(t: Double) = cine.any { t >= it.first && t < it.second }
 }
 
 /** Japanese narration through the platform TTS, triggered as the playhead crosses each line. */

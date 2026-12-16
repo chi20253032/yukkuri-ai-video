@@ -4,11 +4,12 @@ const fs = require('fs'), P = require('./page');
 (async () => {
   const [page, out] = process.argv.slice(2);
   const { browser, page: p } = await P.open(page);
-  const r = await p.evaluate(() => __bake.run(`(function(){
-    var o=[];resetSim();FAST=true;var next=0;
-    while(simT<TL.end){simStep(STEP);
-      if(simT>=next){next+=5;updateCamera(0,simT,true);
-        o.push({t:+simT.toFixed(3),bx:bot.b.x,by:bot.b.y,bz:bot.b.z,yaw:bot.yaw,mobs:mobs.length,cx:camera.position.x,cy:camera.position.y,cz:camera.position.z,fov:camera.fov,key:camKey,mined:stats.mined,placed:stats.placed});}}
-    FAST=false;return o;})()`));
+  const code = `(function(){
+    var o=[];resetSim();FAST=true;var next=${process.env.FROM||0};
+    while(simT<${process.env.TO||'TL.end'}){simStep(STEP);
+      if(simT>=next){next+=${process.env.STEP||5};updateCamera(0,simT,true);
+        o.push({t:+simT.toFixed(3),bx:bot.b.x,by:bot.b.y,bz:bot.b.z,yaw:bot.yaw,mobs:mobs.length,cx:camera.position.x,cy:camera.position.y,cz:camera.position.z,fov:camera.fov,key:camKey,mined:stats.mined,placed:stats.placed,hp:bot.hp,fb:fireballs?fireballs.length:0,my:mobs.map(function(m){return +m.b.y.toFixed(3)}).join(',')});}}
+    FAST=false;return o;})()`;
+  const r = await p.evaluate((c) => __bake.run(c), code);
   fs.writeFileSync(out, JSON.stringify(r)); await browser.close();
 })();

@@ -192,7 +192,14 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
     fun botEye() = P3(bot.b.x, bot.b.y + 1.62, bot.b.z)
     open fun botFlyPose(dt: Double) {}
     open fun botSwimPose(dt: Double) {}
-    open fun startHeal() {}
+    var totemFx = 0.0
+    open fun startHeal() {
+        bot.healT = 3.5; bot.witherT = 0.0
+        val tot = (inv["totem"] ?: 0) > 0; if (tot) inv["totem"] = inv["totem"]!! - 1
+        totemFx = 1.6
+        if (!FAST) { val b = bot.b; fx.burst(b.x, b.y + 1.2, b.z, doubleArrayOf(1.0, .85, .2), 36, 3.0, .18, 1.0, -1.0); fx.sparkBurst(b.x, b.y + 1.3, b.z, doubleArrayOf(1.0, .95, .5), 50, 5.0, .3, .9)
+            sfx("diamond"); toasts.add((if (tot) "不死のトーテムが発動！" else "回復のポーションを飲んだ") to simT) }
+    }
     fun healTrigger() = startHeal()
 
     fun botStep(dt: Double) {
