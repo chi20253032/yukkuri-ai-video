@@ -14,6 +14,21 @@ open class Obj {
     val children = ArrayList<Obj>(); var parent: Obj? = null
     var geo: Geo? = null; var mats: List<Mat> = emptyList()
     val world = FloatArray(16)
+    /** Explicit rotation (set by lookAt); overrides the Euler angles when non-null. */
+    var rotMat: FloatArray? = null
+
+    /** three.js Object3D.lookAt for non-cameras: +Z axis points at the target. */
+    fun lookAt(tx: Double, ty: Double, tz: Double) {
+        var zx = tx - pos.x; var zy = ty - pos.y; var zz = tz - pos.z
+        var l = kotlin.math.sqrt(zx * zx + zy * zy + zz * zz); if (l == 0.0) { zz = 1.0; l = 1.0 }
+        zx /= l; zy /= l; zz /= l
+        var xx = zz; var xy = 0.0; var xz = -zx
+        var xl = kotlin.math.sqrt(xx * xx + xz * xz)
+        if (xl == 0.0) { zz += .0001; xx = zz; xz = -zx; xl = kotlin.math.sqrt(xx * xx + xz * xz) }
+        xx /= xl; xz /= xl
+        val yx = zy * xz - zz * xy; val yy = zz * xx - zx * xz; val yz = zx * xy - zy * xx
+        rotMat = floatArrayOf(xx.toFloat(), xy.toFloat(), xz.toFloat(), 0f, yx.toFloat(), yy.toFloat(), yz.toFloat(), 0f, zx.toFloat(), zy.toFloat(), zz.toFloat(), 0f, 0f, 0f, 0f, 1f)
+    }
 
     fun add(o: Obj): Obj { o.parent?.children?.remove(o); o.parent = this; children.add(o); return o }
     fun remove(o: Obj) { if (children.remove(o)) o.parent = null }
@@ -23,7 +38,8 @@ open class Obj {
         val r = FloatArray(16); val t = FloatArray(16)
         // three.js: order "XYZ" means R = Rx*Ry*Rz
         val seq = rotOrder.map { when (it) { 'X' -> rx; 'Y' -> ry; else -> rz } }
-        Matrix.multiplyMM(t, 0, seq[0], 0, seq[1], 0); Matrix.multiplyMM(r, 0, t, 0, seq[2], 0)
+        val rm = rotMat
+        if (rm != null) System.arraycopy(rm, 0, r, 0, 16) else { Matrix.multiplyMM(t, 0, seq[0], 0, seq[1], 0); Matrix.multiplyMM(r, 0, t, 0, seq[2], 0) }
         Matrix.setIdentityM(out, 0); Matrix.translateM(out, 0, pos.x.toFloat(), pos.y.toFloat(), pos.z.toFloat())
         Matrix.multiplyMM(t, 0, out, 0, r, 0)
         Matrix.scaleM(t, 0, scale.x.toFloat(), scale.y.toFloat(), scale.z.toFloat())

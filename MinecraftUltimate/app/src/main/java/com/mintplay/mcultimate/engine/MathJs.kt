@@ -31,3 +31,23 @@ class Mulberry(seed: Int) {
         return ((t xor (t ushr 14)).toLong() and 0xffffffffL) / 4294967296.0
     }
 }
+
+/** JavaScript Math functions with V8's exact results (fdlibm-based sin/cos/atan2/exp, V8's hypot). */
+object JM {
+    fun sin(x: Double) = StrictMath.sin(x)
+    fun cos(x: Double) = StrictMath.cos(x)
+    fun atan2(y: Double, x: Double) = StrictMath.atan2(y, x)
+    fun exp(x: Double) = StrictMath.exp(x)
+    fun pow(a: Double, b: Double) = StrictMath.pow(a, b)
+    fun hypot(vararg v: Double): Double {
+        var max = 0.0
+        for (x in v) { val a = kotlin.math.abs(x); if (a.isInfinite()) return Double.POSITIVE_INFINITY; if (a > max) max = a }
+        if (max == 0.0) return 0.0
+        var sum = 0.0; var comp = 0.0
+        for (x in v) { val n = kotlin.math.abs(x) / max; val s = n * n - comp; val p = sum + s; comp = (p - sum) - s; sum = p }
+        return kotlin.math.sqrt(sum) * max
+    }
+    fun floorI(x: Double) = kotlin.math.floor(x).toInt()
+    /** angDiff(a,b) */
+    fun angDiff(a: Double, b: Double): Double { var d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d }
+}

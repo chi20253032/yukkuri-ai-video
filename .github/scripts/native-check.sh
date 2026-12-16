@@ -17,8 +17,11 @@ adb shell ls -la $DIR
 adb pull $DIR shots/native/ || true
 set +x; for f in shots/native/m1/*.png; do n=$(basename $f .png); echo "::group::SHOT_native_$n"; base64 -w0 "$f"; echo; echo "::endgroup::"; done
 set -x; adb logcat -d | grep -E "MU-M1|AndroidRuntime|mcultimate|GLSurface|shader|link" | tail -80
-adb shell am start -W -n $PKG/.NativeViewerActivity --es part p1
-sleep 10
-adb exec-out screencap -p > shots/native/live.png
-echo "::group::SHOT_native_live"; base64 -w0 shots/native/live.png; echo; echo "::endgroup::"
+for T in 5 70 300 440 560 650 870 1010 1110 1180; do
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.NativeViewerActivity --es part p1 --ef seek $T
+  sleep 14
+  adb exec-out screencap -p > shots/native/live$T.png
+  set +x; echo "::group::SHOT_native_live$T"; base64 -w0 shots/native/live$T.png; echo; echo "::endgroup::"; set -x
+done
 adb logcat -d | grep -E "AndroidRuntime|FATAL" -A20 | tail -40

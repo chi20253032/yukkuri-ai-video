@@ -8,7 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
-import com.mintplay.mcultimate.engine.CamState
+import com.mintplay.mcultimate.engine.*
 import com.mintplay.mcultimate.engine.Models
 import com.mintplay.mcultimate.engine.Obj
 import com.mintplay.mcultimate.engine.Env
@@ -29,6 +29,7 @@ import kotlin.math.sin
  */
 class NativeViewerActivity : Activity() {
     private lateinit var view: GLSurfaceView
+    private var seekT = 0.0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +39,7 @@ class NativeViewerActivity : Activity() {
         view = GLSurfaceView(this)
         view.setEGLContextClientVersion(3)
         view.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+        seekT = intent.getFloatExtra("seek", 0f).toDouble()
         view.setRenderer(R(part, bake))
         setContentView(view)
     }
@@ -49,6 +51,8 @@ class NativeViewerActivity : Activity() {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
         var done = false
+        var sim: com.mintplay.mcultimate.engine.Sim? = null
+        var fx: Fx? = null; var acc = 0.0; var last = 0L
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             val pn = part.removePrefix("p").toInt()
@@ -60,6 +64,11 @@ class NativeViewerActivity : Activity() {
             endT = meta.getDouble("end")
             wr = WorldRenderer(assets, world, env); wr.init()
             wr.pixelRatio = minOf(resources.displayMetrics.density.toDouble(), 1.75)
+            if (!bake && pn == 1) {
+                val gen = JSONObject(assets.open("native/$part.gen.json").bufferedReader().readText())
+                val f = Fx(Particles(1500, false), Particles(1500, true)); fx = f
+                sim = com.mintplay.mcultimate.engine.Part1(world, gen, f).also { it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; it.updateCamera(0.0, it.simT, true) }
+            }
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { w = width; h = height }
@@ -67,6 +76,18 @@ class NativeViewerActivity : Activity() {
         override fun onDrawFrame(gl: GL10?) {
             if (bake) { if (!done) { done = true; bakeViews(); runOnUiThread { finish() } }; return }
             val s = (SystemClock.uptimeMillis() - t0) / 1000.0
+            val sm = sim
+            if (sm != null) {
+                val now = SystemClock.uptimeMillis(); val dt = if (last == 0L) 0.0 else minOf((now - last) / 1000.0, .25); last = now
+                acc += dt; val STEP = 1.0 / 60
+                while (acc >= STEP) { acc -= STEP; sm.simStep(STEP); sm.updateCamera(STEP, sm.simT, false) }
+                if (sm.simT > endT + 5) { sm.resetSim(); sm.updateCamera(0.0, 0.0, true) }
+                val ff = fx!!; ff.debris.update(dt); ff.sparks.update(dt)
+                env.apply(sm.simT, 0, sm.renderPos.y)
+                val c = CamState(sm.renderPos, sm.cam.look, sm.cam.fov)
+                wr.render(c, sm.simT, s, w, h, sm.roots, listOf(ff.debris, ff.sparks))
+                return
+            }
             val t = (s * 8) % endT
             val a = s * .05
             cam.pos.set(64 + cos(a) * 70, 52.0, 64 + sin(a) * 70); cam.look.set(64.0, 22.0, 64.0); cam.fov = 70.0
