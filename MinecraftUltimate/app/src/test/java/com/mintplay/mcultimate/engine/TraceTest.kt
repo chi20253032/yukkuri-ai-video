@@ -18,7 +18,7 @@ class TraceTest {
         val gen = JSONObject(File(a, "$part.gen.json").readText())
         val endT = (System.getProperty("to") ?: JSONObject(File(a, "$part.meta.json").readText()).getDouble("end").toString()).toDouble()
         val f = Fx(Particles(10, false), Particles(10, true))
-        val t: Sim = when (pn) { 2 -> Part2(world, gen, f); 3 -> Part3(world, gen, f); 4 -> Part4(world, gen, f); else -> Part1(world, gen, f) }
+        val t: Sim = when (pn) { 2 -> Part2(world, gen, f); 3 -> Part3(world, gen, f); 4 -> Part4(world, gen, f); 5 -> Part5(world, gen, f); else -> Part1(world, gen, f) }
         val arr = JSONArray(); t.resetSim(); t.FAST = true; var next = from
         while (t.simT < endT) { t.simStep(1.0 / 60)
             if (t.simT >= next) { next += step; t.updateCamera(0.0, t.simT, true)
