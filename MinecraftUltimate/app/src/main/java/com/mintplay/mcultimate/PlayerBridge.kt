@@ -48,16 +48,12 @@ class PlayerBridge(private val web: WebView) {
 
     fun chapter(d: Int) = js("window.__muChap&&window.__muChap($d);")
 
-    /** Hides the web page's own chrome: the native controls replace it. */
+    /** Hides the web page's own chrome: the native controls replace it. The page also applies this itself at start-up when opened with ?native=1. */
     fun enterNativeMode(tv: Boolean) = js(
         "var h=document.documentElement;h.classList.add('native');" +
             (if (tv) "window.__muTV&&window.__muTV(true);" else "") +
             "if(!document.getElementById('native-css')){var s=document.createElement('style');s.id='native-css';" +
-            "s.textContent='html.native .bar,html.native .mu-top,html.native #player>.top{display:none!important}" +
-            "html.native.native #player{padding:0!important;max-width:none!important;gap:0!important;height:100%!important}" +
-            "html.native.native body{padding:0!important;height:100%!important}html.native #stage{border:0!important}" +
-            "html.native #gate .gbox{display:none!important}html.native #gate{background:rgba(7,10,13,.55)!important}';" +
-            "document.head.appendChild(s);}window.dispatchEvent(new Event('resize'));"
+            "s.textContent='html.native .bar,html.native .mu-top,html.native #player>.top{display:none!important}html.native,html.native body{height:100%!important;padding:0!important;margin:0!important;overflow:hidden!important}html.native #player{padding:0!important;max-width:none!important;gap:0!important}html.native #stage{position:fixed!important;left:0!important;top:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;min-height:0!important;border:0!important;margin:0!important}html.native #gate .gbox{display:none!important}html.native #gate{background:rgba(7,10,13,.55)!important}';document.head.appendChild(s);}window.dispatchEvent(new Event('resize'));"
     )
 
     fun poll(onState: (PlayerState) -> Unit) = js(

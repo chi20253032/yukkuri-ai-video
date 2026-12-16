@@ -136,8 +136,9 @@ fun PlayerScreen(episode: Episode, tv: Boolean, onBack: () -> Unit) {
                         if (r - l != or_ - ol || b - t != ob - ot)
                             (v as WebView).evaluateJavascript("window.dispatchEvent(new Event('resize'))", null)
                     }
-                    loadUrl(HOST + episode.asset)
+                    loadUrl(HOST + episode.asset + if (isPlayer) "?native=1" else "")
                     webRef = this
+                    bridge = PlayerBridge(this)  // usable at once; the load button works before the page finishes
                 }
             },
         )
