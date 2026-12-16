@@ -447,7 +447,7 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
     suspend fun Script.wander(T: Double, cx: Double, cz: Double, r: Double, o: WanderOpt = WanderOpt()) {
         while (simT < T - 2) {
             val a = rngS.next() * 6.283; val rr = r * (.3 + .7 * rngS.next()); val x = cx + JM.cos(a) * rr; val z = cz + JM.sin(a) * rr
-            val y = if (o.cave) standY(x, z, caveY() + 3) + .02 else null
+            val y = if (o.cave) standY(x, caveY() + 3, z) + .02 /* argument order as in the JS */ else null
             walkTo(x, z, WalkOpt(speed = o.speed ?: 2.8, tol = .7, timeout = o.timeout ?: 6.0, y = y))
             bot.spin = true; wait(.8 + rngS.next() * 1.4); bot.spin = false
         }

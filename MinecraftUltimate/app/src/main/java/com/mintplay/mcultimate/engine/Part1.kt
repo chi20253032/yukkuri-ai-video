@@ -93,11 +93,11 @@ class Part1(world: World, gen: JSONObject, fx: Fx) : Sim(world, gen, fx) {
         val dx = cx - o.x; val dz = cz - o.z; val d = JM.hypot(dx, dz).let { if (it == 0.0) 1.0 else it }; val ux = dx / d; val uz = dz / d
         var r = 1.3
         while (r <= 4.6) {
-            val x = o.x + .5 + ux * r; val z = o.z + .5 + uz * r; val y = standY(x, z, (o.y + 1).toDouble())
+            val x = o.x + .5 + ux * r; val z = o.z + .5 + uz * r; val y = standY(x, (o.y + 1).toDouble(), z) /* JS passes (x, y, z) to standY(x, z, y0) */
             if (!isSolid(floor(x).toInt(), y, floor(z).toInt()) && !isSolid(floor(x).toInt(), y + 1, floor(z).toInt()) && abs(y - o.y) < 4) return P3(x, y + .02, z)
             r += .5
         }
-        return P3(cx, standY(cx, cz, MCY + 3.0) + .02, cz)
+        return P3(cx, standY(cx, MCY + 3.0, cz) + .02, cz)
     }
     class HB(val x: Int, val y: Int, val z: Int, val id: Int, val w: Double, val ph: String)
     fun houseBlocks(): List<HB> {
@@ -248,14 +248,14 @@ class Part1(world: World, gen: JSONObject, fx: Fx) : Sim(world, gen, fx) {
         // cave, ores and diamonds
         do {
             val cx = MCX.toDouble(); val cz = MCZ.toDouble()
-            fun fl(x: Double, z: Double) = standY(x, z, MCY + 3.0) + .02
+            fun fl(x: Double, z: Double) = standY(x, MCY + 3.0, z) + .02
             until(T("cave"))
             bot.goal = null; bot.work = false
             walkTo(cx - 6.5, cz + .5, WalkOpt(speed = 3.2, timeout = 14.0, y = fl(cx - 6.5, cz + .5)))
             mark("caveIn"); bot.held = "torch"
             val lp = arrayOf(doubleArrayOf(cx - 7, cz - 3), doubleArrayOf(cx - 2, cz + 5), doubleArrayOf(cx + 4, cz - 4))
             for (q in 0 until 2) {
-                val px = lp[q][0]; val pz = lp[q][1]; val py = standY(px, pz, MCY + 3.0)
+                val px = lp[q][0]; val pz = lp[q][1]; val py = standY(px, MCY + 3.0, pz)
                 walkTo(px + .5, pz + .5, WalkOpt(speed = 3.4, timeout = 7.0, y = py + .02))
                 botFace(px + .5, py - .5, pz + 1.5); bot.swing = .3
                 wait(.3)
