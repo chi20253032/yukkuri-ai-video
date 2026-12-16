@@ -190,9 +190,21 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
     }
     fun botFace(x: Double, y: Double, z: Double) { bot.look = P3(x, y, z) }
     fun botEye() = P3(bot.b.x, bot.b.y + 1.62, bot.b.z)
-    open fun botFlyPose(dt: Double) {}
+    open fun botFlyPose(dt: Double) {
+        val b = bot.b; val e = bot.ent; val lean = Math.PI / 2 - bot.fp; val sy = JM.sin(bot.yaw); val cy = JM.cos(bot.yaw); val sl = JM.sin(lean); val cl = JM.cos(lean)
+        e.root.pos.set(b.x - sl * sy, b.y - cl, b.z - sl * cy)
+        e.root.rot.set(lean, bot.yaw, bot.roll); e.root.rotOrder = "YXZ"
+        e.legL.rot.x = .08; e.legR.rot.x = .08; e.armL.rot.x = .2; e.armR.rot.x = .2
+        e.head.rot.x = -lean * .85
+        Models.setHeld(e, null, 0)
+        var i = 0
+        for ((pv, sd) in e.wings) { pv.visible = true; pv.rot.z = sd * (.05 + JM.sin(simClock * (if (bot.boost > 0) 20 else 6) + i) * .04); i++ }
+        e.shadow?.visible = false
+        val tc = if (bot.hurtT > 0) .45 else 0.0; if (tc > 0 || bot.tinted) Models.tint(e, tc); bot.tinted = tc > 0; if (bot.hurtT > 0) bot.hurtT -= dt
+    }
     open fun botSwimPose(dt: Double) {}
     var totemFx = 0.0
+    open val hideBodyFps = false
     open fun startHeal() {
         bot.healT = 3.5; bot.witherT = 0.0
         val tot = (inv["totem"] ?: 0) > 0; if (tot) inv["totem"] = inv["totem"]!! - 1
@@ -553,7 +565,7 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
     fun flyPlan(k: Double, ax: Double, ay: Double, az: Double, bx: Double, by: Double, bz: Double, lx: Double, ly: Double, lz: Double, fov: Double?, key: String): Plan {
         camP.set(lerp(ax, bx, k), lerp(ay, by, k), lerp(az, bz, k)); camL.set(lx, ly, lz); return Plan("fly:$key", fov ?: 60.0)
     }
-    fun camSolid(x: Int, y: Int, z: Int): Boolean { val id = getB(x, y, z); return B.SOLID[id] == 1 && id != B.LEAVES }
+    open fun camSolid(x: Int, y: Int, z: Int): Boolean { val id = getB(x, y, z); return B.SOLID[id] == 1 && id != B.LEAVES }
     fun clipCam(fx0: Double, fy0: Double, fz0: Double) {
         val dx = camP.x - fx0; val dy = camP.y - fy0; val dz = camP.z - fz0; val n = 14
         for (i in 1..n) { val k = i.toDouble() / n
@@ -590,7 +602,7 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
         renderPos.copy(cam.pos)
         if (sh > 0.001) { renderPos.x += (Math.random() - .5) * sh; renderPos.y += (Math.random() - .5) * sh }
         camGuard(dt)
-        bot.ent.head.visible = !camFps
+        bot.ent.head.visible = !camFps; if (hideBodyFps) bot.ent.root.visible = !camFps
     }
     private fun cgRay(fx0: Double, fy0: Double, fz0: Double, px: Double, py: Double, pz: Double): Double {
         val dx = px - fx0; val dy = py - fy0; val dz = pz - fz0; val len = sqrt(dx * dx + dy * dy + dz * dz); if (len < .2) return 1.0
