@@ -9,6 +9,8 @@ const fs = require('fs'), zlib = require('zlib'), P = require('./page');
     const dims = [];
     let db = null; try { db = B.get('dimBase'); } catch (e) { }
     if (db) for (let d = 1; d < db.length; d++) if (db[d]) dims.push({ d, b: Array.from(db[d]), t: Array.from(B.get('dimTopA')[d]) });
+    const g = (n) => { try { return B.get(n); } catch (e) { return null; } };
+    [[2, 'endBase', 'endTop'], [3, 'outerBase', 'outerTop']].forEach(([d, nb, nt]) => { if (!dims.some(x => x.d === d) && g(nb) && g(nt)) dims.push({ d, b: Array.from(g(nb)), t: Array.from(g(nt)) }); });
     return { W: B.get('W'), D: B.get('D'), H: B.get('H'), b: Array.from(b), t: Array.from(t), dims };
   });
   await browser.close();

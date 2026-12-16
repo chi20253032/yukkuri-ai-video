@@ -3,11 +3,11 @@ package com.mintplay.mcultimate.engine
 import org.json.JSONObject
 
 /** Ender eye thrown at the end of PART 2 (port of Eye / eyeStep). */
-class Eye(val sx: Double, val sy: Double, val sz: Double, dx0: Double, dz0: Double, val t0: Double, val m: Obj) {
+class Eye(val sx: Double, val sy: Double, val sz: Double, dx0: Double, dz0: Double, val t0: Double, val m: Obj, val range: Double = 30.0) {
     val dx: Double; val dz: Double
     init { val l = JM.hypot(dx0, dz0); dx = dx0 / l; dz = dz0 / l; m.pos.set(sx, sy, sz) }
     fun pos(t: Double): P3 {
-        val u = t - t0; val rise = sstep(0.0, 1.4, u) * 6; val trv = sstep(1.2, 6.0, u) * 30; val fall = if (u > 6) sstep(6.0, 7.4, u) * 7 else 0.0
+        val u = t - t0; val rise = sstep(0.0, 1.4, u) * 6; val trv = sstep(1.2, 6.0, u) * range; val fall = if (u > 6) sstep(6.0, 7.4, u) * 7 else 0.0
         return P3(sx + dx * trv, sy + rise + JM.sin(sstep(1.2, 6.0, u) * 3.14) * 2.5 - fall, sz + dz * trv)
     }
 }

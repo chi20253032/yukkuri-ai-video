@@ -18,13 +18,13 @@ class TraceTest {
         val gen = JSONObject(File(a, "$part.gen.json").readText())
         val endT = (System.getProperty("to") ?: JSONObject(File(a, "$part.meta.json").readText()).getDouble("end").toString()).toDouble()
         val f = Fx(Particles(10, false), Particles(10, true))
-        val t: Sim = when (pn) { 2 -> Part2(world, gen, f); else -> Part1(world, gen, f) }
+        val t: Sim = when (pn) { 2 -> Part2(world, gen, f); 3 -> Part3(world, gen, f); else -> Part1(world, gen, f) }
         val arr = JSONArray(); t.resetSim(); t.FAST = true; var next = from
         while (t.simT < endT) { t.simStep(1.0 / 60)
             if (t.simT >= next) { next += step; t.updateCamera(0.0, t.simT, true)
                 arr.put(JSONObject().put("t", t.simT).put("bx", t.bot.b.x).put("by", t.bot.b.y).put("bz", t.bot.b.z).put("yaw", t.bot.yaw)
                     .put("mobs", t.mobs.size).put("cx", t.renderPos.x).put("cy", t.renderPos.y).put("cz", t.renderPos.z).put("fov", t.cam.fov)
-                    .put("key", t.camKey).put("mined", t.stats["mined"]).put("placed", t.stats["placed"]).put("hp", t.bot.hp).put("fb", t.fireballs.size).put("my", t.mobs.joinToString(",") { "%.3f".format(it.b.y).trimEnd('0').trimEnd('.') })) } }
+                    .put("key", t.camKey).put("mined", t.stats["mined"]).put("placed", t.stats["placed"]).put("hp", t.bot.hp).put("fb", t.fireballs.size).put("my", t.mobs.joinToString(",") { "%.4f/%.4f/%.4f".format(it.b.x, it.b.y, it.b.z) }).put("vx", t.bot.b.vx).put("kb", t.bot.kbT).put("dyaw", t.mobs.firstOrNull()?.yaw ?: 0.0).put("dst", (t.mobs.firstOrNull() as? Dragon)?.state ?: 0).put("dp", (t.mobs.firstOrNull() as? Dragon)?.pitch ?: 0.0).put("yb", (t.mobs.firstOrNull()?.yaw ?: 0.0).toRawBits().toString()).put("mx", t.mobs.firstOrNull()?.b?.x ?: 0.0).put("mz", t.mobs.firstOrNull()?.b?.z ?: 0.0).put("mby", t.mobs.firstOrNull()?.b?.y ?: 0.0)) } }
         File(System.getProperty("out") ?: "/tmp/trace_$part.json").writeText(arr.toString())
     }
 }

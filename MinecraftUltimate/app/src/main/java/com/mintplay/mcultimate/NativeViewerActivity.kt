@@ -99,7 +99,7 @@ class NativeViewerActivity : Activity() {
     override fun onPause() { super.onPause(); view.onPause(); narr?.stop(); audio?.stopMusic(); if (ui != null) prefs.edit().putFloat(partId, hs.t.toFloat()).apply() }
     override fun onDestroy() { super.onDestroy(); narr?.shutdown(); audio?.release() }
 
-    private fun makeSim(pn: Int, world: World, gen: JSONObject, f: Fx): Sim = when (pn) { 2 -> Part2(world, gen, f); else -> Part1(world, gen, f) }
+    private fun makeSim(pn: Int, world: World, gen: JSONObject, f: Fx): Sim = when (pn) { 2 -> Part2(world, gen, f); 3 -> Part3(world, gen, f); else -> Part1(world, gen, f) }
 
     private inner class R(val part: String, val bake: Boolean) : GLSurfaceView.Renderer {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
@@ -119,7 +119,7 @@ class NativeViewerActivity : Activity() {
             endT = meta.getDouble("end")
             wr = WorldRenderer(assets, world, env); wr.init()
             wr.pixelRatio = minOf(resources.displayMetrics.density.toDouble(), 1.75)
-            if (!bake && pn <= 2) {
+            if (!bake && pn <= 3) {
                 for (d in 1..3) if (assets.list("native")!!.contains("$part.d$d.muw")) assets.open("native/$part.d$d.muw").use { world.loadDim(d, it) }
                 val gen = JSONObject(assets.open("native/$part.gen.json").bufferedReader().readText())
                 val f = Fx(Particles(1500, false), Particles(1500, true)); fx = f
