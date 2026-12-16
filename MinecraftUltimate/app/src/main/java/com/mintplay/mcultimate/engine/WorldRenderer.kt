@@ -69,6 +69,11 @@ precision highp float;
 in vec2 vUv; uniform sampler2D map; uniform float opacity; out vec4 fragColor;
 void main(){vec4 c=vec4(1.,1.,1.,opacity);c*=texture(map,vUv);fragColor=c;}"""
 
+        /** three.js PointsMaterial (r128), no size attenuation. */
+        const val POINTS_VS = """#version 300 es
+precision highp float;
+in vec3 position; uniform mat4 mvp; uniform float size; void main(){gl_Position=mvp*vec4(position,1.);gl_PointSize=size;}"""
+
         /** three.js MeshBasicMaterial with a flat colour. */
         const val BASIC_VS = """#version 300 es
 precision highp float;
@@ -78,8 +83,11 @@ precision highp float;
 uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fragColor=vec4(diffuse,opacity);}"""
     }
 
-    private var blockP = 0; private var skyP = 0; private var spriteP = 0; private var basicP = 0
-    private var atlasTex = 0; private var sunTex = 0
+    private var blockP = 0; private var skyP = 0; private var spriteP = 0; private var basicP = 0; private var pointsP = 0
+    private var atlasTex = 0; private var sunTex = 0; private var moonTex = 0
+    private lateinit var stars: GlMesh
+    /** Device pixels per CSS pixel of the page (star point size). */
+    var pixelRatio = 1.0
     private val chunkO = arrayOfNulls<GlMesh>(world.NCX * world.NCZ)
     private val chunkW = arrayOfNulls<GlMesh>(world.NCX * world.NCZ)
     private lateinit var skyMesh: GlMesh; private lateinit var quad: GlMesh; private lateinit var box: GlMesh
@@ -97,9 +105,17 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         skyP = Gl.program(SKY_VS, SKY_FS, "position")
         spriteP = Gl.program(SPRITE_VS, SPRITE_FS, "position", "uv")
         basicP = Gl.program(BASIC_VS, BASIC_FS, "position")
+        pointsP = Gl.program(POINTS_VS, BASIC_FS, "position")
         atlasTex = Gl.texture(am, "native/atlas.png", false)
         val atlasRows = Gl.loadRgba(am, "native/atlas.png").second / 16
         sunTex = Gl.texture(am, "native/sun.png", true)
+        moonTex = Gl.texture(am, "native/moon.png", true)
+        val sr = Mulberry(99); val sp = FloatArray(900 * 3)
+        for (i in 0 until 900) {
+            val u = sr.next() * .96 + .04; val th = sr.next() * 6.2832; val sq = kotlin.math.sqrt(1 - u * u)
+            sp[i * 3] = (280 * sq * cos(th)).toFloat(); sp[i * 3 + 1] = (280 * u).toFloat(); sp[i * 3 + 2] = (280 * sq * sin(th)).toFloat()
+        }
+        stars = GlMesh(sp, 900, 3, intArrayOf(3), null, 900)
         mesher = Mesher(world, atlasRows)
         for (ci in chunkO.indices) rebuildChunk(ci)
         skyMesh = sphere(300.0, 24, 14)
@@ -212,14 +228,28 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         // transparent pass: sprite (-9), clouds (0, far to near), water (2)
         glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD)
         glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
-        if (env.sunVisible) {
+        // sun and moon sprites (renderOrder -9, far to near), then stars (-8)
+        val bodies = ArrayList<Triple<Int, Double, Float>>()
+        if (env.sunVisible) bodies.add(Triple(0, 250.0, ndcZ(c, env.sunDir, 250.0)))
+        if (env.moonVisible) bodies.add(Triple(1, -250.0, ndcZ(c, env.sunDir, -250.0)))
+        bodies.sortWith(compareBy({ -it.third }, { it.first }))
+        for ((which, dist, _) in bodies) {
             glUseProgram(spriteP); glDisable(GL_CULL_FACE); glDepthMask(false)
             Matrix.setIdentityM(model, 0)
-            Matrix.translateM(model, 0, (c.x + env.sunDir.x * 250).toFloat(), (c.y + env.sunDir.y * 250).toFloat(), (c.z + env.sunDir.z * 250).toFloat())
+            Matrix.translateM(model, 0, (c.x + env.sunDir.x * dist).toFloat(), (c.y + env.sunDir.y * dist).toFloat(), (c.z + env.sunDir.z * dist).toFloat())
             Matrix.multiplyMM(tmp, 0, view, 0, model, 0); m4(spriteP, "modelView", tmp); m4(spriteP, "projectionMatrix", proj)
-            glUniform2f(glGetUniformLocation(spriteP, "scale"), 70f, 70f); u1(spriteP, "opacity", env.sunOpacity)
-            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, sunTex); glUniform1i(glGetUniformLocation(spriteP, "map"), 0)
+            val sc = if (which == 0) 70f else 44f
+            glUniform2f(glGetUniformLocation(spriteP, "scale"), sc, sc); u1(spriteP, "opacity", if (which == 0) env.sunOpacity else env.moonOpacity)
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, if (which == 0) sunTex else moonTex); glUniform1i(glGetUniformLocation(spriteP, "map"), 0)
             quad.draw()
+            glDepthMask(true)
+        }
+        if (env.starsVisible) {
+            glUseProgram(pointsP); glDepthMask(false)
+            Matrix.setIdentityM(model, 0); Matrix.translateM(model, 0, c.x.toFloat(), c.y.toFloat(), c.z.toFloat())
+            Matrix.multiplyMM(mvp, 0, vp, 0, model, 0); m4(pointsP, "mvp", mvp)
+            u1(pointsP, "size", 2 * pixelRatio); glUniform3f(glGetUniformLocation(pointsP, "diffuse"), 1f, 1f, 1f); u1(pointsP, "opacity", env.starsOpacity)
+            glBindVertexArray(stars.vao); glDrawArrays(GL_POINTS, 0, 900); glBindVertexArray(0)
             glDepthMask(true)
         }
         if (env.cloudsVisible) {
@@ -243,6 +273,12 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         glDisable(GL_CULL_FACE); glDepthMask(false)
         for (m in chunkW) m?.draw()
         glDepthMask(true); glDisable(GL_BLEND)
+    }
+
+    private fun ndcZ(c: Vec3, d: Vec3, k: Double): Float {
+        val q = FloatArray(4)
+        Matrix.multiplyMV(q, 0, vp, 0, floatArrayOf((c.x + d.x * k).toFloat(), (c.y + d.y * k).toFloat(), (c.z + d.z * k).toFloat(), 1f), 0)
+        return q[2] / q[3]
     }
 
     private fun blockUniforms(alpha: Double, uTime: Double) {

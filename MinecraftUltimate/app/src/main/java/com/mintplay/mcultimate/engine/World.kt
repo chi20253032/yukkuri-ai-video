@@ -35,6 +35,8 @@ class World(val W: Int = 128, val D: Int = 128, val H: Int = 64) {
     val edited = BooleanArray(NCX * NCZ)
     /** 0 overworld, 1 nether, 2 the End, 3 outer islands / mansion forest (per part). */
     var DIM = 0
+    /** Episode part (1..5): parts override skyAt differently. */
+    var part = 5
 
     fun id(x: Int, y: Int, z: Int): Int = blocks[x + W * (z + D * y)].toInt() and 0xff
 
@@ -80,7 +82,7 @@ class World(val W: Int = 128, val D: Int = 128, val H: Int = 64) {
 
     /** Sky exposure used for block lighting (1 = open sky). */
     fun skyAt(x: Int, y: Int, z: Int): Double {
-        if (DIM >= 1) return 1.0
+        if (part == 2) { if (DIM == 1) return 1.0 } else if (part >= 3) { if (DIM >= 1) return 1.0 }
         if (x < 0 || x >= W || z < 0 || z >= D) return 1.0
         val d = topY[x + W * z] - y
         return if (d < 0) 1.0 else maxOf(.06, 1.0 - d * .18)

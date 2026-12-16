@@ -8,6 +8,8 @@ const fs = require('fs'), path = require('path'), png = require('./png'), P = re
   const { browser, page: p } = await P.open(page);
   const sun = await p.evaluate(() => { const c = __bake.get('sunTex').image; return { w: c.width, h: c.height, d: Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data) }; });
   fs.writeFileSync(path.join(outDir, 'sun.png'), png(sun.w, sun.h, Buffer.from(sun.d)));
+  const moon = await p.evaluate(() => { const c = __bake.get('moonTex').image; return { w: c.width, h: c.height, d: Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data) }; });
+  fs.writeFileSync(path.join(outDir, 'moon.png'), png(moon.w, moon.h, Buffer.from(moon.d)));
   const meta = await p.evaluate(() => ({ tkeys: __bake.get('TKEYS'), end: __bake.get('TL').end, W: __bake.get('W'), D: __bake.get('D'), H: __bake.get('H') }));
   fs.writeFileSync(path.join(outDir, part + '.meta.json'), JSON.stringify(meta));
   const t0 = await p.evaluate(() => { __mc.ff(0); const c = __bake.get('camera'), L = __bake.get('cam').look; return { p: c.position.toArray(), l: L.toArray(), fov: c.fov }; });
@@ -18,6 +20,8 @@ const fs = require('fs'), path = require('path'), png = require('./png'), P = re
     { name: 'sunward', t: 0, p: [64, 40, 64], l: [0, 0, 0], fov: 70 },
     { name: 'dusk', t: meta.end * .55, p: [30, 45, 100], l: [80, 25, 50], fov: 70 },
     { name: 'late', t: meta.end, p: [100, 50, 100], l: [40, 20, 40], fov: 70 },
+    { name: 'night', t: meta.tkeys.reduce((a, k) => Math.abs(((k[1] % 1) + 1) % 1 - .75) < Math.abs(((a[1] % 1) + 1) % 1 - .75) ? k : a)[0], p: [64, 45, 20], l: [64, 60, 120], fov: 70 },
+    { name: 'nightdown', t: meta.tkeys.reduce((a, k) => Math.abs(((k[1] % 1) + 1) % 1 - .75) < Math.abs(((a[1] % 1) + 1) % 1 - .75) ? k : a)[0], p: [30, 50, 30], l: [70, 20, 70], fov: 70 },
   ];
   for (const v of views) {
     const url = await p.evaluate(v => {

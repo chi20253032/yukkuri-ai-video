@@ -44,17 +44,20 @@ class NativeViewerActivity : Activity() {
     override fun onPause() { super.onPause(); view.onPause() }
 
     private inner class R(val part: String, val bake: Boolean) : GLSurfaceView.Renderer {
-        lateinit var wr: WorldRenderer; val env = Env(); val cam = CamState()
+        lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
         var done = false
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-            val world = assets.open("native/$part.world.gz").use { World.load(it) }
+            val pn = part.removePrefix("p").toInt()
+            env = Env(pn)
+            val world = assets.open("native/$part.world.gz").use { World.load(it) }.also { it.part = pn }
             val meta = JSONObject(assets.open("native/$part.meta.json").bufferedReader().readText())
             val tk = meta.getJSONArray("tkeys")
             env.tkeys = Array(tk.length()) { i -> tk.getJSONArray(i).let { doubleArrayOf(it.getDouble(0), it.getDouble(1)) } }
             endT = meta.getDouble("end")
             wr = WorldRenderer(assets, world, env); wr.init()
+            wr.pixelRatio = minOf(resources.displayMetrics.density.toDouble(), 1.75)
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { w = width; h = height }
@@ -93,6 +96,7 @@ class NativeViewerActivity : Activity() {
                 val t = v.getDouble("t")
                 env.apply(t, 0)
                 glBindFramebuffer(GL_FRAMEBUFFER, ids[0])
+                wr.pixelRatio = 1.0
                 wr.render(cam, t, 0.0, VW, VH)
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, ids[0]); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, ids[1])
                 glBlitFramebuffer(0, 0, VW, VH, 0, 0, VW, VH, GL_COLOR_BUFFER_BIT, GL_NEAREST)
