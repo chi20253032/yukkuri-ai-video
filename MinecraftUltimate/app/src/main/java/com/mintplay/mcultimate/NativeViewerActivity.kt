@@ -51,7 +51,7 @@ class NativeViewerActivity : Activity() {
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             val pn = part.removePrefix("p").toInt()
             env = Env(pn)
-            val world = assets.open("native/$part.world.gz").use { World.load(it) }.also { it.part = pn }
+            val world = assets.open("native/$part.muw").use { World.load(it) }.also { it.part = pn }
             val meta = JSONObject(assets.open("native/$part.meta.json").bufferedReader().readText())
             val tk = meta.getJSONArray("tkeys")
             env.tkeys = Array(tk.length()) { i -> tk.getJSONArray(i).let { doubleArrayOf(it.getDouble(0), it.getDouble(1)) } }
