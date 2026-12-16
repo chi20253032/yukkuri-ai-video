@@ -16,6 +16,8 @@ data class PlayerState(
     val speed: String = "1×",
     val chapter: String = "",
     val exploring: Boolean = false,
+    /** Label of the page's "continue from m:ss" button, empty when there is nothing to resume. */
+    val resume: String = "",
 )
 
 /** Thin, typed wrapper over the JavaScript the bundled player already exposes. */
@@ -26,6 +28,7 @@ class PlayerBridge(private val web: WebView) {
     private fun click(id: String) = js("var b=document.getElementById('$id');if(b&&!b.disabled)b.click();")
 
     fun load() = click("load")
+    fun resume() = click("resume")
     fun togglePlay() = click("play")
     fun toggleSubs() = click("cap")
     fun toggleSound() = click("snd")
@@ -67,7 +70,8 @@ class PlayerBridge(private val web: WebView) {
         return JSON.stringify({ready:!!(g&&g.hidden),loading:!!(ld&&ld.disabled&&!(g&&g.hidden)),
           playing:!!(pb&&/停止|Pause/.test(pb.textContent)),t:m.t,end:m.TL.end,
           subs:on('cap'),sound:on('snd'),voice:on('voc'),speed:sp?sp.textContent:'1×',chapter:chs,
-          exploring:!!(ex&&ex.getAttribute('aria-pressed')==='true')});
+          exploring:!!(ex&&ex.getAttribute('aria-pressed')==='true'),
+          resume:(function(){var r=document.getElementById('resume');return r&&!r.disabled?r.textContent:'';})()});
         """.trimIndent()
     ) { raw ->
         if (raw == null || raw == "null") return@js
@@ -82,6 +86,7 @@ class PlayerBridge(private val web: WebView) {
                     subs = o.optBoolean("subs", true), sound = o.optBoolean("sound", true),
                     voice = o.optBoolean("voice", true), speed = o.optString("speed", "1×"),
                     chapter = o.optString("chapter"), exploring = o.optBoolean("exploring"),
+                    resume = o.optString("resume"),
                 )
             )
         } catch (_: Exception) { }

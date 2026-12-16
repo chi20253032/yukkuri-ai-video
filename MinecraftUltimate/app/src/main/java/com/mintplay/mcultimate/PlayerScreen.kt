@@ -148,7 +148,7 @@ fun PlayerScreen(episode: Episode, tv: Boolean, onBack: () -> Unit) {
         if (isPlayer && st.ready) Box(Modifier.fillMaxSize().pointerInput(Unit) {
             detectTapGestures(onTap = { if (showUi && st.playing) showUi = false else poke() })
         })
-        if (isPlayer && !st.ready) Gate(episode, st, tv) { bridge?.load() }
+        if (isPlayer && !st.ready) Gate(episode, st, tv, onResume = { bridge?.resume() }) { bridge?.load() }
 
         toast?.let {
             Text(it, color = Palette.ink, fontSize = 22.sp, fontFamily = FontFamily.Monospace,
@@ -194,9 +194,9 @@ private fun TopBar(ep: Episode, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Gate(ep: Episode, st: PlayerState, tv: Boolean, onLoad: () -> Unit) {
+private fun Gate(ep: Episode, st: PlayerState, tv: Boolean, onResume: () -> Unit, onLoad: () -> Unit) {
     val fr = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(300); runCatching { fr.requestFocus() } }
+    LaunchedEffect(st.resume.isNotEmpty()) { delay(300); runCatching { fr.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Color(0xD9070A0D)).blockTouches(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 520.dp).fillMaxWidth(.86f).background(Palette.solid).border(1.dp, Palette.line).padding(24.dp),
@@ -208,8 +208,13 @@ private fun Gate(ep: Episode, st: PlayerState, tv: Boolean, onLoad: () -> Unit) 
             }
             Text(ep.title, color = Palette.ink, fontSize = 28.sp, fontFamily = FontFamily.Monospace)
             Text(ep.desc, color = Palette.ink, fontSize = 14.sp)
-            Btn(if (st.loading) "準備中…" else "音声を生成して再生", primary = true, enabled = !st.loading,
-                modifier = Modifier.fillMaxWidth().focusRequester(fr), onClick = onLoad)
+            if (st.resume.isNotEmpty() && !st.loading) {
+                Btn(st.resume, primary = true, modifier = Modifier.fillMaxWidth().focusRequester(fr), onClick = onResume)
+                Btn("最初から再生", modifier = Modifier.fillMaxWidth(), onClick = onLoad)
+            } else {
+                Btn(if (st.loading) "準備中…" else "音声を生成して再生", primary = true, enabled = !st.loading,
+                    modifier = Modifier.fillMaxWidth().focusRequester(fr), onClick = onLoad)
+            }
             Text("再生前に、BGM・効果音・ナレーションをこの場で準備します（数秒〜数十秒）。",
                 color = Palette.dim, fontSize = 12.sp)
         }

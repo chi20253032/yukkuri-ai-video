@@ -1429,12 +1429,69 @@ function dimSwitch(d){
 /* ---------- bot task helpers (generators) ---------- */
 function* wait(s){var t=0;while(t<s){t+=DT;yield;}}
 function* until(T){while(simT<T)yield;}
+/* ---- path-finding walk (A* over standable columns) ----
+   Straight walks stay exactly as before; when the straight line is blocked
+   (a wall, a pillar, a step taller than one block) the bot follows an A* route. */
+function navStand(x,z,y0){x=Math.floor(x);z=Math.floor(z);
+  for(var dy=1;dy>=-3;dy--){var y=Math.floor(y0)+dy;if(y<1)continue;
+    if(isSolid(x,y-1,z)&&!isSolid(x,y,z)&&!isSolid(x,y+1,z))return y;}
+  return null;}
+function navClear(ax,az,bx,bz,y){
+  var d=Math.hypot(bx-ax,bz-az),n=Math.ceil(d*3),cy=y;
+  for(var i=1;i<=n;i++){var k=i/n,x=ax+(bx-ax)*k,z=az+(bz-az)*k;
+    var ny=navStand(x,z,cy);if(ny===null)return false;
+    for(var ox=-.28;ox<=.28;ox+=.56)for(var oz=-.28;oz<=.28;oz+=.56){
+      if(isSolid(Math.floor(x+ox),ny,Math.floor(z+oz))||isSolid(Math.floor(x+ox),ny+1,Math.floor(z+oz)))return false;}
+    cy=ny;}
+  return true;}
+function navPath(sx,sz,sy,tx,tz){
+  var x0=Math.floor(sx),z0=Math.floor(sz),x1=Math.floor(tx),z1=Math.floor(tz);
+  var y0=navStand(sx,sz,sy);if(y0===null)return null;
+  var R=Math.max(24,Math.abs(x1-x0)+Math.abs(z1-z0)+16),open=[],came={},g={},Y={},seen=0;
+  var key=function(x,z){return x+','+z;},h=function(x,z){return Math.hypot(x-x1,z-z1);};
+  var k0=key(x0,z0);g[k0]=0;Y[k0]=y0;open.push([h(x0,z0),x0,z0]);
+  var D=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
+  while(open.length&&seen<9000){
+    var bi=0;for(var i=1;i<open.length;i++)if(open[i][0]<open[bi][0])bi=i;
+    var c=open.splice(bi,1)[0],cx=c[1],cz=c[2],ck=key(cx,cz);seen++;
+    if(cx===x1&&cz===z1){var p=[],k=ck;while(k){var q=k.split(',');p.unshift([+q[0]+.5,+q[1]+.5,Y[k]]);k=came[k];}return p;}
+    for(var j=0;j<8;j++){var nx=cx+D[j][0],nz=cz+D[j][1];
+      if(Math.abs(nx-x0)>R||Math.abs(nz-z0)>R)continue;
+      var ny=navStand(nx+.5,nz+.5,Y[ck]);if(ny===null)continue;
+      if(D[j][2]>1&&(navStand(cx+D[j][0]+.5,cz+.5,Y[ck])===null||navStand(cx+.5,cz+D[j][1]+.5,Y[ck])===null))continue;
+      var nk=key(nx,nz),ng=g[ck]+D[j][2]+(ny>Y[ck]?.4:0);
+      if(g[nk]===undefined||ng<g[nk]){g[nk]=ng;Y[nk]=ny;came[nk]=ck;open.push([ng+h(nx,nz),nx,nz]);}}
+  }
+  return null;}
+function navSmooth(p,sx,sz,sy){
+  var out=[],cur=[sx,sz,sy],i=0;
+  while(i<p.length-1){var j=p.length-1;while(j>i+1&&!navClear(cur[0],cur[1],p[j][0],p[j][1],cur[2]))j--;
+    out.push(p[j]);cur=p[j];i=j;}
+  if(!out.length)out.push(p[p.length-1]);
+  return out;}
 function* walkTo(x,z,o){
-  o=o||{};var sp=o.speed||4.4,tol=o.tol||.6,to=o.timeout||22,t=0;
+  o=o||{};var sp=o.speed||4.4,tol=o.tol||.6,to=o.timeout||22,t=0,b=bot.b;
+  var route=null;
+  if(!bot.flying&&!bot.swim&&o.y===undefined&&Math.hypot(b.x-x,b.z-z)>1.5&&!navClear(b.x,b.z,x,z,b.y)){
+    var p=navPath(b.x,b.z,b.y,x,z);if(p&&p.length>1)route=navSmooth(p,b.x,b.z,b.y);
+  }
+  if(route){
+    route[route.length-1]=[x,z,route[route.length-1][2]];
+    for(var r=0;r<route.length;r++){
+      var w=route[r],last=r===route.length-1,tl=last?tol:.45;
+      bot.goal={x:w[0],z:w[1],speed:sp,tol:tl*.5};
+      var t0=0;
+      while(Math.hypot(b.x-w[0],b.z-w[1])>tl){t+=DT;t0+=DT;if(t>to||t0>8){route=null;break;}yield;}
+      if(!route)break;
+    }
+    bot.goal=null;
+    if(route||Math.hypot(b.x-x,b.z-z)<=tol)return;
+  }
   bot.goal={x:x,z:z,speed:sp,tol:tol*.5};
-  while(Math.hypot(bot.b.x-x,bot.b.z-z)>tol){t+=DT;if(t>to){botTeleport(x,z,o.y);break;}yield;}
+  while(Math.hypot(b.x-x,b.z-z)>tol){t+=DT;if(t>to){botTeleport(x,z,o.y);break;}yield;}
   bot.goal=null;
 }
+
 function* mineB(x,y,z,dur){
   var id=getB(x,y,z);if(id===0||id===B.LAVA)return;
   botFace(x+.5,y+.5,z+.5);bot.work=true;bot.held='pickaxe';
@@ -2445,6 +2502,7 @@ async function loadAll(){
   ready=true;loading=false;
   await new Promise(function(r){setTimeout(r,350);});
   gate.hidden=true;
+  if(window.__resumeAt>0){var __r=window.__resumeAt;window.__resumeAt=0;seekTo(__r);}
   $('meta').textContent='リアルタイム3D実況 · 約20分 · クリック/Space 再生停止 · ←→ 10秒 · N/P チャプター · M 音 · C 字幕 · F 全画面';
   curMood='';lastNow=performance.now();
   setPlaying(true);audioGain();
@@ -2650,7 +2708,27 @@ S('outro',[[1,'最後まで見てくれて、ありがとうございました�
   addEventListener('load',function(){if(H.classList.contains('tv')&&(!document.activeElement||document.activeElement===document.body)){var f=document.getElementById('load')||document.querySelector('.ep button,.trk,#play');if(f)f.focus();}});
   window.__muTV=function(v){forced=v?'1':'0';try{localStorage.setItem('mu-tv',forced);}catch(e){}apply();};
 })();
-
-(function(){var b=document.getElementById('tvb');if(!b)return;function u(){b.setAttribute('aria-pressed',String(document.documentElement.classList.contains('tv')));}u();b.onclick=function(){window.__muTV(!document.documentElement.classList.contains('tv'));u();window.dispatchEvent(new Event('resize'));};})();</script>
+(function(){var b=document.getElementById('tvb');if(!b)return;function u(){b.setAttribute('aria-pressed',String(document.documentElement.classList.contains('tv')));}u();b.onclick=function(){window.__muTV(!document.documentElement.classList.contains('tv'));u();window.dispatchEvent(new Event('resize'));};})();
+/* ---- resume where you stopped (per part, this browser only) ---- */
+(function(){
+  var chip=document.querySelector('.mu-top .mu-chip'),id=chip?chip.textContent.trim().toLowerCase().replace(/\s+/g,''):'';
+  if(!/^part\d$/.test(id))return;
+  var KEY='mu-pos-'+id;
+  function get(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');return v&&v.t>0?v:null;}catch(e){return null;}}
+  function put(t,end){try{if(t<20||t>end-20)localStorage.removeItem(KEY);else localStorage.setItem(KEY,JSON.stringify({t:t,end:end,at:Date.now()}));}catch(e){}}
+  function fmt(s){s=Math.floor(s);return Math.floor(s/60)+':'+('0'+s%60).slice(-2);}
+  var saved=get(),box=document.querySelector('.gbox'),load=document.getElementById('load');
+  if(saved&&box&&load){
+    var b=document.createElement('button');b.type='button';b.id='resume';b.className='mu-btn';
+    b.textContent='続きから再生（'+fmt(saved.t)+'）';b.style.cssText='width:100%;margin:4px 0 8px';
+    load.parentNode.insertBefore(b,load);load.textContent='最初から再生';
+    load.style.background='var(--raise)';load.style.color='var(--ink)';load.style.boxShadow='none';
+    b.onclick=function(){window.__resumeAt=saved.t;b.disabled=true;b.textContent='準備中…';load.click();};
+    load.addEventListener('click',function(){b.disabled=true;},true);
+  }
+  setInterval(function(){var m=window.__mc,g=document.getElementById('gate');if(!m||!g||!g.hidden)return;put(m.t,m.TL.end);},3000);
+  addEventListener('pagehide',function(){var m=window.__mc,g=document.getElementById('gate');if(m&&g&&g.hidden)put(m.t,m.TL.end);});
+})();
+</script>
 
 </body></html>
