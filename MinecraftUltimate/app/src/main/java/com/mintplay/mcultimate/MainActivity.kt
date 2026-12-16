@@ -8,7 +8,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import android.os.Build
 import android.view.WindowManager
-import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
@@ -21,7 +20,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        WebView.setWebContentsDebuggingEnabled(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
@@ -43,7 +41,7 @@ class MainActivity : ComponentActivity() {
                     })
                 } else {
                     BackHandler { openId = null }
-                    PlayerScreen(episode = open, tv = isTv, onBack = { openId = null })
+                    BgmScreen(tv = isTv, onBack = { openId = null })
                 }
             }
         }
@@ -64,5 +62,5 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Episodes that play on the native engine instead of the WebView player. */
+/** Episodes that play on the native engine. */
 val NATIVE_PARTS = setOf("p1", "p2", "p3", "p4", "p5")

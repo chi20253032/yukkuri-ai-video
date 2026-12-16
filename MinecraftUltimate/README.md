@@ -3,8 +3,9 @@
 Kotlin + Jetpack Compose のアプリです。
 
 - ライブラリ画面と再生画面の操作部分（再生・シーク・チャプター・音/声/字幕の切替・戻る）は、Compose で書いたネイティブ UI です。
-- 3D の映像そのものは、アプリに同梱した各パートのページ（`app/src/main/assets/web/`）を WebView で描画しています。three.js も同梱しているので、オフラインで動きます。
-- ナレーションは Android の TextToSpeech（日本語）で読み上げます。WebView には音声合成がないため、`NativeTts.kt` で置き換えています。
+- 3D の映像は Kotlin で書いた独自エンジン（`engine/`、OpenGL ES 3.0）で描画します。WebView は使いません。
+- ワールドや音声は `tools/bake/` のスクリプトで元の HTML 版（`tools/web/`）から書き出し、`app/src/main/assets/native/` に同梱しています。
+- BGM集もネイティブ画面（`BgmScreen.kt`）で再生します。ナレーションは Android の TextToSpeech（日本語）です。
 
 ## 開き方
 1. Android Studio（Ladybug 以降）で、このフォルダを「Open」で開きます。
