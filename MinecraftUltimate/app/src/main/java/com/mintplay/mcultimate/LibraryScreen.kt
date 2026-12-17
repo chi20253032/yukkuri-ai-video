@@ -40,6 +40,7 @@ fun LibraryScreen(tv: Boolean, onOpen: (Episode) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { Header() }
+        item { UpdateBanner() }
         item { Hero() }
         item { Section("エピソード") }
         items(Catalog.episodes, key = { it.id }) { ep ->
@@ -51,7 +52,7 @@ fun LibraryScreen(tv: Boolean, onOpen: (Episode) -> Unit) {
         item { LockedRow() }
         item {
             Text(
-                "再生には最初に音声の準備が必要です。ナレーションは端末の音声読み上げエンジン（日本語）を使います。",
+                "ナレーションは端末の音声読み上げエンジン（日本語）を使います。v${UpdateCheck.current(androidx.compose.ui.platform.LocalContext.current)}",
                 color = Palette.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
             )
         }

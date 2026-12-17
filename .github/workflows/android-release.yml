@@ -14,6 +14,7 @@ jobs:
         working-directory: MinecraftUltimate
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,7 +26,7 @@ jobs:
         run: |
           if [ -z "$KS_B64" ]; then echo "::error::Secret MC_KEYSTORE_B64 is not set; refusing to release with a throwaway key"; exit 1; fi
           echo "$KS_B64" | base64 -d > $RUNNER_TEMP/release.jks
-      - run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - run: chmod +x gradlew && ./gradlew assembleRelease --build-cache --parallel
         env:
           RUN_NUMBER: "${{ github.run_number }}"
           KS_FILE: "${{ runner.temp }}/release.jks"
@@ -33,6 +34,12 @@ jobs:
       - name: Verify signature
         run: $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -m1 "SHA-256"
       - run: cp app/build/outputs/apk/release/app-release.apk MinecraftUltimate-v${{ env.VER }}.apk
+      - name: Release notes
+        run: |
+          PREV=$(git tag -l 'mcultimate-v*' --sort=-v:refname | head -1)
+          { echo "## 変更点"; git log --no-merges --pretty='- %s' ${PREV:+$PREV..}HEAD -- . | grep -viE 'bench|^- (wip|merge)' | head -30
+            echo; echo "インストール: 下の APK をダウンロードして開いてください。"; } > notes.md
+          cat notes.md
       - uses: actions/upload-artifact@v4
         with:
           name: apk
@@ -43,3 +50,4 @@ jobs:
           name: MinecraftUltimate v${{ env.VER }}
           target_commitish: ${{ github.sha }}
           files: MinecraftUltimate/*.apk
+          body_path: MinecraftUltimate/notes.md
