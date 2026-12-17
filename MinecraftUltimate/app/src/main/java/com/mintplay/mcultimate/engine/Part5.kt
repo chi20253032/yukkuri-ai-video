@@ -29,7 +29,6 @@ class Part5(world: World, gen: JSONObject, fx: Fx) : Sim45(world, gen, fx) {
     val PYRX = gen.getJSONObject("PYR").getInt("cx"); val PYRZ = gen.getJSONObject("PYR").getInt("cz"); val PYRY = gen.getJSONObject("PYR").getInt("y")
     val LAMPS0 = lampsOf(gen.getJSONArray("lampsBase").getJSONArray(0))
 
-    var curseT = 0.0; var darkT = 0.0
     val critters = ArrayList<Fish>(); val guardians = ArrayList<Guardian>(); val golems = ArrayList<Golem>(); val wardens = ArrayList<Warden>()
     val fangs = ArrayList<Fang>(); val pulses = ArrayList<Pulse>(); val rings = ArrayList<RaceRing>()
     class LampPost(val x: Int, val z: Int) { var built = false }
@@ -710,6 +709,8 @@ class Part5(world: World, gen: JSONObject, fx: Fx) : Sim45(world, gen, fx) {
         }
         return landCam(t, 0.0, "in")
     }
+
+    override fun overlay(t: Double) = Overlay(dark = clamp(darkT / 1.2, 0.0, 1.0) * .88, curse = clamp(curseT / 1.2, 0.0, 1.0) * .9)
 
     override fun hotbar(t: Double): Hotbar {
         val sel = when (bot.held) { "pickaxe" -> 0; "sword" -> 1; "bow" -> 2; "torch" -> 3; "rocket" -> 5; "elytra" -> 6; "emerald", "chorus" -> 7; "skull", "star" -> 8; is String -> -1; B.OBS -> 4; else -> 3 }

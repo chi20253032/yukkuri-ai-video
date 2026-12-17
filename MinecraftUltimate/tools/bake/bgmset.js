@@ -6,7 +6,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
   fs.mkdirSync(out, { recursive: true });
   const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const p = await b.newPage();
-  await p.route('**/*', r => r.request().url().endsWith('/bgm.html') ? r.fulfill({ body: fs.readFileSync(page), contentType: 'text/html' }) : r.abort());
+  await p.route('**/*', r => r.request().url().endsWith('/bgm.html') ? r.fulfill({ body: fs.readFileSync(page), contentType: 'text/html; charset=utf-8' }) : r.abort());
   await p.goto('http://bake.local/bgm.html');
   const n = await p.evaluate(() => TRACKS.length);
   const list = [];

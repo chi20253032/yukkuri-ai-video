@@ -7,6 +7,7 @@ import kotlin.math.min
 /** Helpers shared by PART 4 and PART 5: lamps, drops, flattening, smooth flight paths, timed builds, flight cameras, the beacon beam. */
 abstract class Sim45(world: World, gen: JSONObject, fx: Fx) : Sim(world, gen, fx) {
     val drops = ArrayList<Drop>()
+    var curseT = 0.0; var darkT = 0.0
     class BQ(val x: Int, val y: Int, val z: Int, val id: Int, val lamp: Double? = null, val sx: Double? = null, val sz: Double? = null, val fn: (() -> Unit)? = null)
     val lampsExtra = ArrayList<Lamp>()
     var bcX = 0; var bcY = 0; var bcZ = 0

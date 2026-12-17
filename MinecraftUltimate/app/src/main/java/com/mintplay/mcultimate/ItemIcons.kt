@@ -12,7 +12,8 @@ class ItemIcons(ctx: Context) {
     companion object {
         val KIND = mapOf("斧" to "axe", "ツルハシ" to "pickaxe", "剣" to "sword", "弓" to "bow", "木材" to "planks", "丸石" to "cobble", "ガラス" to "glass",
             "ランプ" to "lamp", "ダイヤ" to "diamond", "黒曜石" to "obs", "火打石" to "flint", "ロッド" to "rod", "アイ" to "eye", "パール" to "pearl", "金" to "gold",
-            "矢" to "arrow", "ロケット" to "rocket", "エリトラ" to "elytra", "エメラルド" to "emerald", "頭" to "skull", "スター" to "star")
+            "矢" to "arrow", "ロケット" to "rocket", "エリトラ" to "elytra", "エメラルド" to "emerald", "頭" to "skull", "スター" to "star",
+            "松明" to "torch", "羊毛" to "wool", "シャード" to "shard", "深淵の核" to "core")
         private fun c(s: String): Int { val h = s.removePrefix("#"); val f = if (h.length == 3) h.map { "$it$it" }.joinToString("") else h; return (0xFF000000 or f.toLong(16)).toInt() }
     }
 
@@ -42,6 +43,10 @@ class ItemIcons(ctx: Context) {
             "emerald" -> { px(5, 3, 6, 10, "#27c566"); px(3, 5, 10, 6, "#27c566"); px(6, 5, 3, 3, "#9af0b8") }
             "skull" -> { px(3, 3, 10, 9, "#2a2a30"); px(4, 6, 3, 2, "#e8e8f0"); px(9, 6, 3, 2, "#e8e8f0"); px(6, 10, 4, 2, "#e8e8f0") }
             "star" -> { px(7, 1, 2, 14, "#ffffe0"); px(1, 7, 14, 2, "#ffffe0"); px(4, 4, 8, 8, "#ffffff") }
+            "torch" -> { for (i in 0 until 8) px(6 + (i shr 2), 13 - i, 2, 1, "#7a5230"); px(7, 3, 3, 3, "#ffd060"); px(8, 2, 1, 1, "#fff6c0"); px(6, 4, 1, 2, "#ff9020") }
+            "wool" -> { px(2, 3, 12, 10, "#e8e8ec"); px(2, 3, 12, 2, "#ffffff"); for (k in 0 until 6) px(3 + ((k * 5) % 10), 6 + ((k * 3) % 6), 2, 1, "#c8c8d0") }
+            "shard" -> { px(7, 1, 3, 14, "#2a6a80"); px(5, 4, 7, 8, "#3ab0c8"); px(8, 2, 2, 5, "#9af6ff"); px(6, 8, 2, 3, "#7ae0f0") }
+            "core" -> { px(4, 4, 8, 8, "#1a1030"); px(5, 5, 6, 6, "#7a4cff"); px(6, 6, 4, 4, "#9af6ff"); px(7, 7, 2, 2, "#ffffff"); px(7, 1, 2, 3, "#b07cff"); px(7, 12, 2, 3, "#b07cff"); px(1, 7, 3, 2, "#b07cff"); px(12, 7, 3, 2, "#b07cff") }
             "gold" -> { px(2, 6, 12, 6, "#c89a10"); px(3, 5, 10, 2, "#ffe060"); px(3, 7, 10, 4, "#f0c030"); px(4, 8, 3, 2, "#fff0a0") }
             else -> atlas?.let { a ->
                 val tile = when (kind) { "obs" -> 24; "planks" -> 9; "cobble" -> 10; "glass" -> 14; "lamp" -> 15; else -> 13 }

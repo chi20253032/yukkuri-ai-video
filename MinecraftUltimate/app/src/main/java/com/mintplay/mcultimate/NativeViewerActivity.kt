@@ -46,10 +46,10 @@ class NativeViewerActivity : Activity(), PlayerHost {
     override fun setPlay(on: Boolean) { playing = on; hs.playing = on; if (!on) narr?.stop() }
     override fun exitPlayer() = finish()
     private val partNum get() = partId.removePrefix("p").toIntOrNull() ?: 1
-    override val nextLabel get() = if (partNum < 5) "次のパートへ" else "ライブラリへ"
+    override val nextLabel get() = if (partNum < 6) "次のパートへ" else "ライブラリへ"
     override fun openNext() {
         prefs.edit().putFloat(partId, 0f).apply()
-        if (partNum < 5) startActivity(android.content.Intent(this, NativeViewerActivity::class.java).putExtra("part", "p${partNum + 1}"))
+        if (partNum < 6) startActivity(android.content.Intent(this, NativeViewerActivity::class.java).putExtra("part", "p${partNum + 1}"))
         finish()
     }
     /** Render resolution follows the quality setting; the surface is scaled up by the compositor. */
@@ -128,7 +128,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         au.sfx(n, a, vol.toFloat(), pan.toFloat())
     }
 
-    private fun makeSim(pn: Int, world: World, gen: JSONObject, f: Fx): Sim = when (pn) { 2 -> Part2(world, gen, f); 3 -> Part3(world, gen, f); 4 -> Part4(world, gen, f); 5 -> Part5(world, gen, f); else -> Part1(world, gen, f) }
+    private fun makeSim(pn: Int, world: World, gen: JSONObject, f: Fx): Sim = when (pn) { 2 -> Part2(world, gen, f); 3 -> Part3(world, gen, f); 4 -> Part4(world, gen, f); 5 -> Part5(world, gen, f); 6 -> Part6(world, gen, f); else -> Part1(world, gen, f) }
 
     private inner class R(val part: String, val bake: Boolean) : GLSurfaceView.Renderer {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
@@ -151,8 +151,8 @@ class NativeViewerActivity : Activity(), PlayerHost {
             wr = WorldRenderer(assets, world, env); wr.init()
             wx = Weather(pn).also { it.init() }; wr.weather = wx
             wr.pixelRatio = minOf(resources.displayMetrics.density.toDouble(), 1.75)
-            if (!bake && pn <= 5) {
-                for (d in 1..3) if (assets.list("native")!!.contains("$part.d$d.muw")) assets.open("native/$part.d$d.muw").use { world.loadDim(d, it) }
+            if (!bake && pn <= 6) {
+                for (d in 1..4) if (assets.list("native")!!.contains("$part.d$d.muw")) assets.open("native/$part.d$d.muw").use { world.loadDim(d, it) }
                 val gen = JSONObject(assets.open("native/$part.gen.json").bufferedReader().readText())
                 val f = Fx(Particles(1500, false), Particles(1500, true)); fx = f
                 if (traceMode) {
@@ -166,7 +166,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                     runOnUiThread { finish() }; return
                 }
                 val tS = SystemClock.uptimeMillis(); android.util.Log.i("MU", "seek start $part $seekT")
-                sim = makeSim(pn, world, gen, f).also { it.sfxHook = { n, a -> if (playing) placeSfx(it, n, a) };  it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
+                sim = makeSim(pn, world, gen, f).also { it.sfxHook = { n, a -> if (playing) placeSfx(it, n, a) };  it.resetSim(); env.hook = { tt -> it.envHook(tt) }; it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
                 android.util.Log.i("MU", "seek done ${SystemClock.uptimeMillis() - tS} ms")
             }
         }
@@ -205,6 +205,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 val hb = sm.hotbar(sm.simT); hs.heldSlot = hb.sel; hs.counts = hb.counts; hs.labels = hb.labels; hs.tiers = hb.tiers
                 hs.mined = sm.stats["mined"] ?: 0; hs.placed = sm.stats["placed"] ?: 0; hs.kills = sm.stats["kills"] ?: 0; hs.diamonds = sm.stats["diamonds"] ?: 0
                 hs.bx = kotlin.math.floor(sm.bot.b.x).toInt(); hs.by = kotlin.math.floor(sm.bot.b.y).toInt(); hs.bz = kotlin.math.floor(sm.bot.b.z).toInt()
+                sm.overlay(sm.simT).let { o -> hs.dark = o?.dark ?: 0.0; hs.curse = o?.curse ?: 0.0; hs.whiteF = o?.flash ?: 0.0; hs.warp = o?.warp ?: 0.0; hs.alert = o?.alert ?: -1.0 }
                 val bb = sm.bossBar(sm.simT); hs.bossFrac = bb?.second ?: -1.0; hs.bossName = bb?.first ?: ""
                 ui?.let { u -> narr?.update(u, sm.simT, playing && !hs.seeking) }
                 val mk = if (playing && !hs.seeking) sm.moodAt(sm.simT) else ""

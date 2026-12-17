@@ -28,10 +28,10 @@ class Mesher(private val w: World, private val atlasRows: Int) {
     /** Decorative grass and flowers on open grass tops (render only; emit -2 = sways at the top). */
     private fun plant(o: Buf, x: Int, y: Int, z: Int) {
         var h = x * 374761393 + z * 668265263; h = (h xor (h ushr 13)) * 1274126177; val r = ((h xor (h ushr 16)) and 0xffff) / 65535.0
-        val tile = when { r < .16 -> 84; r < .175 -> 85; r < .19 -> 86; r < .197 -> 87; else -> return }
+        val tile = when { r < .16 -> 96; r < .175 -> 97; r < .19 -> 98; r < .197 -> 99; else -> return }
         val tx = tile and 7; val ty = tile shr 3
         val u0 = tx / 8.0 + .002; val u1 = (tx + 1) / 8.0 - .002; val v0 = 1 - (ty + 1) / ATR + .002; val v1 = 1 - ty / ATR - .002
-        val sky = w.skyAt(x, y, z); val hgt = if (tile == 84) .55 + r * 1.6 else .75
+        val sky = w.skyAt(x, y, z); val hgt = if (tile == 96) .55 + r * 1.6 else .75
         val j = (r * 977 % 1) * .3 - .15
         val cx = x + .5 + j; val cz = z + .5 - j
         for (diag in 0..1) {

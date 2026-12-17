@@ -26,8 +26,10 @@ object Catalog {
             listOf(Color(0xFF120C1E), Color(0xFFC9B3D9), Color(0xFF9A6FB0), Color(0xFF62D0FF))),
         Episode("p5", "PART 5", "大冒険スペシャル", "約60分", "海底神殿、森の洋館、村の襲撃、古代都市のウォーデン、建築とリングレース。", "p5.html",
             listOf(Color(0xFF1A5D9A), Color(0xFF3AB0A0), Color(0xFF2B2016), Color(0xFF0B2A33))),
+        Episode("p6", "PART 6", "深淵の門", "約120分", "古代都市に再潜入し、ウォーデン再戦。エコーの門を開いて深淵の三層へ。最後に待つのは深淵の主。", "p6.html",
+            listOf(Color(0xFF0A0614), Color(0xFF7A4CFF), Color(0xFF2FD8D0), Color(0xFF1A1030))),
     )
-    val sound = Episode("bgm", "BGM", "BGM集", "15曲", "シリーズの曲とパート5の新曲、パート6の試作テーマ。", "bgm.html",
+    val sound = Episode("bgm", "BGM", "BGM集", "18曲", "シリーズの曲とパート5・パート6の新曲。", "bgm.html",
         listOf(Color(0xFF0B0E1A), Color(0xFF8EE060), Color(0xFF62D0FF), Color(0xFFFFB25A)), isSound = true)
     val all = episodes + sound
 }

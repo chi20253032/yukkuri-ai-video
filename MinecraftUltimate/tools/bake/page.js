@@ -11,7 +11,8 @@ exports.open = async function (pageFile) {
   const p = await b.newPage({ viewport: { width: 960, height: 540 } });
   await p.route('**/*', r => {
     const u = new URL(r.request().url());
-    if (u.pathname.endsWith('/__page.html')) return r.fulfill({ body: hooked, contentType: 'text/html' });
+    if (u.pathname.endsWith('/__page.html')) return r.fulfill({ body: hooked, contentType: 'text/html; charset=utf-8' });
+    if (u.pathname.endsWith('/three.min.js') && process.env.THREE_JS) return r.fulfill({ body: fs.readFileSync(process.env.THREE_JS), contentType: 'text/javascript' });
     const f = path.join(dir, path.basename(u.pathname));
     if (u.protocol === 'http:' && fs.existsSync(f)) return r.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith('.js') ? 'text/javascript' : 'text/html' });
     return r.abort();

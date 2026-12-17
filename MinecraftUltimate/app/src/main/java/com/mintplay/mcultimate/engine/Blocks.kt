@@ -15,6 +15,8 @@ object B {
     const val CORT = 60; const val CORB = 61; const val CORU = 62; const val CORF = 63; const val CORH = 64; const val DEEP = 65
     const val DEEPBR = 66; const val DEEPTL = 67; const val SCULK = 68; const val SOULL = 69; const val REINF = 70; const val DOAK = 71
     const val DLOG = 72; const val SHRIEK = 73; const val SENSOR = 74; const val CARPB = 75
+    const val ABYSSP = 76; const val ECHO = 77; const val VOIDST = 78; const val VOIDBR = 79; const val SCULKV = 80; const val LIGHTP = 81
+    const val MURAL1 = 82; const val MURAL2 = 83; const val MURAL3 = 84; const val MURAL4 = 85; const val THRONE = 86; const val CRACK = 87
 
     val SOLID: IntArray
     val TRANSP: IntArray
@@ -43,6 +45,8 @@ object B {
             68 to intArrayOf(72,72,72), 69 to intArrayOf(74,74,74), 70 to intArrayOf(75,75,75), 71 to intArrayOf(76,76,76), 72 to intArrayOf(77,78,77),
             73 to intArrayOf(79,80,69), 74 to intArrayOf(81,82,69), 75 to intArrayOf(83,83,83))
         for ((k, v) in p5) face[k] = v
+        // PART 6: ids 76..87 on tiles 84..95 (76 = the abyss portal: not solid, see-through)
+        for (k in 76..87) { solid += if (k == 76) 0 else 1; transp += if (k == 76) 1 else 0; face += intArrayOf(k + 8, k + 8, k + 8) }
         // JS arrays read past their end give undefined: treat as not solid / not transparent
         while (solid.size < 256) solid += 0
         while (transp.size < 256) transp += 0
@@ -50,6 +54,7 @@ object B {
         val e = DoubleArray(256)
         e[38] = 1.0; e[43] = 1.0; e[40] = .25; e[14] = 1.0; e[23] = 1.0; e[24] = 1.0; e[27] = .9; e[33] = .7; e[35] = .35
         e[56] = 1.0; e[69] = 1.0; e[68] = .22; e[73] = .35; e[74] = .45
+        e[76] = .75; e[77] = .5; e[80] = .6; e[81] = 1.0; e[82] = .18; e[83] = .18; e[84] = .18; e[85] = .18; e[86] = .12; e[87] = .7
         EMIT = e
     }
 }

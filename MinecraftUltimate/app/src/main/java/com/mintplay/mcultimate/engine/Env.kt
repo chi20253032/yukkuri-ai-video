@@ -11,6 +11,9 @@ import kotlin.math.sin
  * entity lighting. Each episode part has its own applyEnv; [part] selects the variant.
  */
 class Env(val part: Int) {
+    /** envHook result: sky colours, fog, block ambient and minimum light for a special dimension. */
+    class Hook(val sky: Boolean, val day: Double, val top: DoubleArray, val bot: DoubleArray, val fog: DoubleArray, val near: Double, val far: Double, val amb: DoubleArray, val min: Double)
+    var hook: ((Double) -> Hook?)? = null
     val skyTop = Vec3(.3, .55, .95); val skyBot = Vec3(.6, .8, .98); val sunDir = Vec3(0.0, 1.0, 0.0); var glow = 0.0
     val fogC = Vec3(.6, .8, 1.0); var fogNear = 40.0; var fogFar = 120.0
     val amb = Vec3(1.0, 1.0, 1.0); var uMin = .035
@@ -40,7 +43,7 @@ class Env(val part: Int) {
      * @param skyExp sky exposure at the camera.
      */
     fun apply(t: Double, dim: Int, camY: Double = 100.0, sea: Double = 0.0, skyExp: Double = 1.0) {
-        if (part == 5) { applyOcean(t, dim, camY, sea, skyExp); return }
+        if (part >= 5) { applyOcean(t, dim, camY, if (part == 5) sea else -99.0, skyExp); return }
         val p = phaseAt(t); val ang = p * PI * 2; val e = sin(ang)
         val d = sstep(-.12, .28, e); val dusk = clamp(1 - abs(e) / .3, 0.0, 1.0) * (if (e > -.25) 1 else 0)
         val nth = part >= 2 && dim == 1
@@ -80,9 +83,11 @@ class Env(val part: Int) {
     private fun applyOcean(t: Double, dim: Int, camY: Double, sea: Double, skyExp: Double) {
         val p = phaseAt(t); val ang = p * PI * 2; var e = sin(ang)
         var d = sstep(-.12, .28, e); var dusk = clamp(1 - abs(e) / .3, 0.0, 1.0) * (if (e > -.25) 1 else 0)
-        val uw = dim == 1 && camY < sea + .7; val deep = dim == 2; val forest = dim == 3
-        if (dim == 1) { d = 1.0; dusk = 0.0; e = .9 }
+        val EH = hook?.invoke(t)
+        val uw = EH == null && dim == 1 && camY < sea + .7; val deep = EH == null && dim == 2; val forest = EH == null && dim == 3
+        if (dim == 1 && EH == null) { d = 1.0; dusk = 0.0; e = .9 }
         if (forest) { d = .42; dusk = .1; e = .5 }
+        if (EH != null) { d = EH.day; dusk = 0.0 }
         day = if (deep) 0.0 else d; elev = e; phase = p
         sunDir.set(cos(ang), max(e, .05), .35).normalize()
         skyTop.copy(C_NT).lerp(C_DT, d)
@@ -108,19 +113,25 @@ class Env(val part: Int) {
             fogC.set(.2, .26, .23); fogNear = 8.0; fogFar = 66.0
             ar = .5; ag = .6; ab = .56
         }
+        if (EH != null) {
+            skyTop.set(EH.top[0], EH.top[1], EH.top[2]); skyBot.set(EH.bot[0], EH.bot[1], EH.bot[2]); glow = 0.0
+            c2.set(EH.fog[0], EH.fog[1], EH.fog[2]); fogC.copy(c2); fogNear = EH.near; fogFar = EH.far
+            ar = EH.amb[0]; ag = EH.amb[1]; ab = EH.amb[2]; sky = EH.sky; uMin = EH.min
+        }
         clear.copy(c2)
         showSky = sky; starsVisible = false; moonVisible = false
         val vis = sky && !deep
-        sunVisible = vis && !forest
+        sunVisible = vis && !forest && EH == null
         amb.set(ar, ag, ab)
         sunOpacity = sstep(-.15, .05, e); starsOpacity = 0.0
         val cc = lerp(.22, 1.0, d)
         cloudColor.set(cc * (1 + dusk * .0), cc * (1 - dusk * .18), cc * (1 - dusk * .3))
-        cloudsVisible = vis && !forest
+        cloudsVisible = vis && !forest && EH == null
         val ex = .35 + .65 * skyExp
         ambL.set(max(ar * ex, .22), max(ag * ex, .25), max(ab * ex, .36))
         sunL.set(1.0, .92 - dusk * .2, .8 - dusk * .3)
-        sunI = if (deep || uw || forest) .12 else .7 * d * skyExp
+        sunI = if (deep || uw || forest || EH != null) .12 else .7 * d * skyExp
         if (deep) ambL.set(.2, .3, .34)
+        if (EH != null) ambL.set(EH.amb[0] * 1.1, EH.amb[1] * 1.1, EH.amb[2] * 1.1)
     }
 }

@@ -89,8 +89,8 @@ class World(val W: Int = 128, val D: Int = 128, val H: Int = 64) {
     }
 
     /** Start-of-episode blocks/tops of the other dimensions (index = DIM), baked as <part>.d<N>.muw. */
-    val dimBase = arrayOfNulls<Pair<ByteArray, IntArray>>(4)
-    private val dimStore = arrayOfNulls<Pair<ByteArray, IntArray>>(4)
+    val dimBase = arrayOfNulls<Pair<ByteArray, IntArray>>(5)
+    private val dimStore = arrayOfNulls<Pair<ByteArray, IntArray>>(5)
 
     fun loadDim(d: Int, input: InputStream) { val w = load(input); dimBase[d] = w.blocks to w.topY }
 

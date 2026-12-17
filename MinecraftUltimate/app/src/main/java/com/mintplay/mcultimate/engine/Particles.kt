@@ -94,7 +94,7 @@ class Fx(val debris: Particles, val sparks: Particles) {
         }
     }
     fun blockBurst(x: Int, y: Int, z: Int, id: Int, n: Int = 14) {
-        val c = Models.PCOL.getOrNull(id) ?: doubleArrayOf(.5, .5, .5)
+        val c = P6COL[id] ?: Models.PCOL.getOrNull(id) ?: doubleArrayOf(.5, .5, .5)
         burst(x + .5, y + .5, z + .5, c, n, 3.0, .16, .7, -16.0)
         // soft dust puff around the broken block (visual only)
         val d = doubleArrayOf(min(1.0, c[0] * .6 + .35), min(1.0, c[1] * .6 + .35), min(1.0, c[2] * .6 + .35))

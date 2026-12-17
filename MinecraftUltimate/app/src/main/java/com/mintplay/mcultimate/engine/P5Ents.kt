@@ -211,7 +211,7 @@ class Golem(val sim: Sim, x: Double, z: Double) {
     }
 }
 
-class Warden(val p5: Part5, x: Double, z: Double) : Mob(p5) {
+class Warden(val p5: Sim45, x: Double, z: Double) : Mob(p5) {
     override val b = Body(1.0, 3.3)
     var emerge = 0.0; var mode = "sleep"; var boom = 0.0; var hit = 0.0; var chase = false; var canBoom = false; var ctl: ((Warden, Double) -> Unit)? = null
     val chest: Obj; private val chestMat: Mat; val beam: Obj; private val beamMat: Mat

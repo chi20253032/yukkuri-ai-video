@@ -338,7 +338,7 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
         if (!FAST) m.ent.shadow?.let { Models.placeShadow(it, world, b.x, b.y, b.z) }
         if (!FAST && m.dead == 0.0 && R.next() < dt * .12) sfx("groan")
     }
-    fun hurtBot(dmg0: Double, fx0: Double, fz0: Double) {
+    open fun hurtBot(dmg0: Double, fx0: Double, fz0: Double) {
         if (bot.healT > 0) return
         var dmg = dmg0; val floor_ = .2
         if (bot.hp - dmg < floor_) dmg = max(0.0, bot.hp - floor_)
@@ -598,9 +598,9 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
             cam.pos.lerp(camP, ks); cam.look.lerp(camL, kl); cam.fov = lerp(cam.fov, pl.fov, 1 - JM.exp(-3 * dt))
         }
         camFps = pl.fps
-        val sh = hurtFlash * .12
+        val qk = shake(); val sh = hurtFlash * .12 + qk
         renderPos.copy(cam.pos)
-        if (sh > 0.001) { renderPos.x += (Math.random() - .5) * sh; renderPos.y += (Math.random() - .5) * sh }
+        if (sh > 0.001) { renderPos.x += (Math.random() - .5) * sh; renderPos.y += (Math.random() - .5) * sh; if (qk > 0) renderPos.z += (Math.random() - .5) * sh * .5 }
         camGuard(dt)
         bot.ent.head.visible = !camFps; if (hideBodyFps) bot.ent.root.visible = !camFps
     }
@@ -657,10 +657,19 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
         FAST = was
     }
     open fun stepExtra(dt: Double) {}
+    /** Runs right after the player moves (before the mobs), as some parts' simStep does. */
+    open fun afterBot(dt: Double) {}
+    /** Extra camera shake (earthquakes). */
+    open fun shake(): Double = 0.0
+    /** Full-screen overlays the page draws over the stage: darkness, curse tint, white flash, warp swirl, and an alert meter (-1 = hidden). */
+    class Overlay(val dark: Double = 0.0, val curse: Double = 0.0, val flash: Double = 0.0, val warp: Double = 0.0, val alert: Double = -1.0)
+    open fun overlay(t: Double): Overlay? = null
+    /** Per-dimension sky/fog override (the page's envHook), or null. */
+    open fun envHook(t: Double): Env.Hook? = null
     fun simStep(dt: Double) {
         DT = dt; simT += dt; simClock = simT
         script?.let { if (it.hasNext()) it.next() else script = null }
-        botStep(dt); unstuck(dt)
+        botStep(dt); unstuck(dt); afterBot(dt)
         var i = 0
         while (i < mobs.size) { mobs[i].step(dt); i++ }
         if (mobs.isNotEmpty()) mobsCleanup()

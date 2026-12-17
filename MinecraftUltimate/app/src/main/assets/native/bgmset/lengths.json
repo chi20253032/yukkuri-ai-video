@@ -1,16 +1,1 @@
-{
-"col_battle": 160363,
-"col_boss": 147000,
-"col_build": 230087,
-"col_calm": 278526,
-"col_cave": 364965,
-"col_deep": 460174,
-"col_ender": 407077,
-"col_gate": 423360,
-"col_mansion": 352800,
-"col_night": 320727,
-"col_ocean": 302400,
-"col_race": 168000,
-"col_soar": 216000,
-"col_victory": 203538,
-"col_wonder": 252000}
+{"col_battle": 160363, "col_boss": 147000, "col_build": 230087, "col_calm": 278526, "col_cave": 364965, "col_deep": 460174, "col_ender": 407077, "col_gate": 423360, "col_mansion": 352800, "col_night": 320727, "col_ocean": 302400, "col_race": 168000, "col_soar": 216000, "col_victory": 203538, "col_wonder": 252000, "col_abyss": 330750, "col_lord": 141120, "col_rise": 176400}

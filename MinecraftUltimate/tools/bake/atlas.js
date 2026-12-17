@@ -4,7 +4,8 @@ const fs = require('fs'), X = require('./extract'), png = require('./png'), { ch
 (async () => {
   const [page, out] = process.argv.slice(2);
   const src = X.js(page);
-  const code = ['mulberry', 'hash2', 'vnoise2', 'fbm2', 'makeAtlas'].map(n => X.fn(src, n)).join('\n');
+  const names = ['mulberry', 'hash2', 'vnoise2', 'fbm2', 'makeAtlas']; if (src.indexOf('function atlasExtra(') >= 0) names.push('atlasExtra');
+  const code = names.map(n => X.fn(src, n)).join('\n');
   const b = await chromium.launch(); const p = await b.newPage();
   const r = await p.evaluate(c => {
     window.THREE = { CanvasTexture: function (cv) { this.canvas = cv; }, NearestFilter: 0 };

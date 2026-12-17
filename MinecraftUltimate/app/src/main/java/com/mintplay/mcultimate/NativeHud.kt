@@ -16,6 +16,7 @@ class HudState {
     @Volatile var counts = IntArray(9); @Volatile var labels = Array(9) { "" }; @Volatile var tiers = IntArray(9); @Volatile var mined = 0; @Volatile var placed = 0; @Volatile var kills = 0; @Volatile var diamonds = 0
     @Volatile var bossFrac = -1.0; @Volatile var bossName = ""; @Volatile var fps = false; @Volatile var hurt = 0.0; @Volatile var day = 1.0
     @Volatile var flash = 0.0; @Volatile var fpsNow = 0.0; @Volatile var showFps = false; @Volatile var autoLow = false; @Volatile var bar = 0f; @Volatile var ended = false; @Volatile var playing = true; @Volatile var seeking = false; @Volatile var bx = 0; @Volatile var by = 0; @Volatile var bz = 0
+    @Volatile var dark = 0.0; @Volatile var curse = 0.0; @Volatile var whiteF = 0.0; @Volatile var warp = 0.0; @Volatile var alert = -1.0
 }
 
 class EpisodeUi(json: JSONObject) {
@@ -80,6 +81,8 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
     private fun box(c: Canvas, l: Float, t: Float, r: Float, b: Float, col: Int, rad: Float = 8f) { p.color = col; c.drawRoundRect(l, t, r, b, rad * dp * k, rad * dp * k, p) }
     private fun sstep(a: Double, b: Double, x: Double) = min(1.0, max(0.0, (x - a) / (b - a))).let { it * it * (3 - 2 * it) }
 
+    private val warpP = Paint(); private var warpW = 0f; private var warpH = 0f
+    private val darkP = Paint(); private var darkW = 0f; private var darkH = 0f
     override fun onDraw(c: Canvas) {
         val t = st.t; val W = width.toFloat(); val H = height.toFloat()
         // Layout was designed for a ~360dp-tall landscape screen; shrink on smaller stages.
@@ -90,6 +93,17 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
         // soft vignette (cinematic look the web version does not have)
         if (vigW != W || vigH != H) { vigW = W; vigH = H; vig.shader = RadialGradient(W / 2, H / 2, max(W, H) * .72f, intArrayOf(0, 0, 0x55000000), floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP) }
         c.drawRect(0f, 0f, W, H, vig)
+        // story overlays: darkness, curse tint, the warp swirl, white flashes
+        if (st.dark > .005) {
+            if (darkW != W || darkH != H) { darkW = W; darkH = H; darkP.shader = RadialGradient(W / 2, H / 2, max(W, H) * .6f, intArrayOf(0x40000000, 0x40000000, 0xF2000000.toInt()), floatArrayOf(0f, .1f, .8f), Shader.TileMode.CLAMP) }
+            darkP.alpha = (min(1.0, st.dark) * 255).toInt(); c.drawRect(0f, 0f, W, H, darkP)
+        }
+        if (st.curse > .005) { p.color = Color.argb((min(1.0, st.curse) * 110).toInt(), 70, 140, 120); c.drawRect(0f, 0f, W, H, p) }
+        if (st.warp > .005) {
+            if (warpW != W || warpH != H) { warpW = W; warpH = H; warpP.shader = RadialGradient(W / 2, H / 2, max(W, H) * .7f, intArrayOf(0x8CBE6EFF.toInt(), 0xEB460A82.toInt(), 0xEB460A82.toInt()), floatArrayOf(0f, .75f, 1f), Shader.TileMode.CLAMP) }
+            warpP.alpha = (min(1.0, st.warp) * 255).toInt(); c.drawRect(0f, 0f, W, H, warpP)
+        }
+        if (st.whiteF > .005) { p.color = Color.argb((min(1.0, st.whiteF) * 255).toInt(), 255, 255, 255); c.drawRect(0f, 0f, W, H, p) }
         if (cine) { p.color = Color.BLACK; c.drawRect(0f, 0f, W, H * .09f, p); c.drawRect(0f, H * .91f, W, H, p) }
         if (!cine) {
             // objectives
@@ -159,6 +173,16 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
             val by = if (cine) H * .91f - 14 * u - 70 * u * bar else H - 92 * u - 104 * u * bar
             box(c, W / 2 - tw / 2 - 16 * u, by - 30 * u, W / 2 + tw / 2 + 16 * u, by + 10 * u, 0xB0000000.toInt())
             text(c, s, W / 2, by - 3 * u, 19f, Color.WHITE, Paint.Align.CENTER, false)
+        }
+        if (st.alert >= 0 && !cine) {
+            val aw = min(W * .34f, 260 * u); val ax = W / 2 - aw / 2; val ay = H * .17f
+            text(c, "警戒度", W / 2, ay, 11f, 0xFFBBFFFF.toInt(), Paint.Align.CENTER, false)
+            box(c, ax, ay + 4 * u, ax + aw, ay + 12 * u, 0xB300141A.toInt(), 1f)
+            val fw = (aw * st.alert.coerceIn(0.0, 1.0)).toFloat()
+            if (fw > 0) { p.shader = LinearGradient(ax, 0f, ax + aw, 0f, intArrayOf(0xFF2FD8D0.toInt(), 0xFF9AF6FF.toInt(), 0xFFFF5A7A.toInt()), floatArrayOf(0f, .6f, 1f), Shader.TileMode.CLAMP); c.drawRect(ax, ay + 4 * u, ax + fw, ay + 12 * u, p); p.shader = null }
+            text(c, "静か", ax, ay + 22 * u, 9f, 0xB3BBFFFF.toInt(), Paint.Align.LEFT, false)
+            text(c, "注意", W / 2, ay + 22 * u, 9f, 0xB3BBFFFF.toInt(), Paint.Align.CENTER, false)
+            text(c, "危険", ax + aw, ay + 22 * u, 9f, 0xB3BBFFFF.toInt(), Paint.Align.RIGHT, false)
         }
         if (st.showFps) {
             val f = st.fpsNow; val col = if (f >= 50) 0xFF8CF08C.toInt() else if (f >= 28) 0xFFFFD54F.toInt() else 0xFFFF6E6E.toInt()

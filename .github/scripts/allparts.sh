@@ -8,7 +8,7 @@ mkdir -p shots/all
 adb install -r -g "$APK"
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
-declare -A LEN=([p1]=1200 [p2]=1200 [p3]=1800 [p4]=3600 [p5]=3600)
+declare -A LEN=([p1]=1200 [p2]=1200 [p3]=1800 [p4]=3600 [p5]=3600 [p6]=7200)
 check() {  # name: grab two frames 6 s apart; print brightness and change
   adb exec-out screencap -p > shots/all/$1_a.png; sleep 6; adb exec-out screencap -p > shots/all/$1.png
   python3 - shots/all/$1_a.png shots/all/$1.png $1 <<'PY'
@@ -22,7 +22,7 @@ PY
 from PIL import Image;import io,base64,sys
 i=Image.open('shots/all/$1.png').convert('RGB');i.thumbnail((960,960));o=io.BytesIO();i.save(o,'JPEG',quality=70);print(base64.b64encode(o.getvalue()).decode())"; echo "::endgroup::"
 }
-for p in p1 p2 p3 p4 p5; do
+for p in p1 p2 p3 p4 p5 p6; do
   L=${LEN[$p]}
   for f in 0 0.25 0.5 0.75 0.97; do
     s=$(python3 -c "print(int($L*$f))")
