@@ -37,17 +37,21 @@ run() {
   adb uninstall $PKG >/dev/null 2>&1; adb install -r -g "$APK"; echo "APK_SIZE $TAG $(stat -c %s $APK)"
   adb shell am start -W -n $PKG/.MainActivity; sleep 10
   T0=$(date +%s.%N); tapText "はじめの一歩"; sleep 2
-  # wait for the player: WebView build shows a gate with a start button, native starts playing by itself
-  for i in $(seq 1 40); do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1
-    grep -qE '再生する|はじめる|スタート|準備' ui.xml && { tapText "再生する"; tapText "はじめる"; tapText "スタート"; break; }
-    adb shell dumpsys activity activities | grep -q "mResumedActivity.*NativeViewer" && break; sleep 2; done
+  if [ $TAG = webview ]; then
+    for i in $(seq 1 20); do tapText "音声を生成" | grep -q tap && break; sleep 2; done
+    T0=$(date +%s.%N)
+    for i in $(seq 1 120); do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1
+      grep -qE '音声を生成|準備|生成中|%' ui.xml || break; sleep 1; done
+  else
+    for i in $(seq 1 60); do adb shell dumpsys activity top | grep -q NativeViewer && break; sleep 0.5; done
+  fi
   echo "OPEN $TAG $(echo "$(date +%s.%N) - $T0" | bc)"
   adb exec-out screencap -p > shots/bench/${TAG}_10s.png; sleep 20
   adb exec-out screencap -p > shots/bench/${TAG}_30s.png
   for k in 1 2 3; do echo "RUN $TAG $k"; fps; done
-  echo "CPU $TAG"; adb shell top -b -n 4 -d 3 -o PID,%CPU,RES,ARGS | grep -E "mcultimate|sandboxed|webview" | head -12
+  echo "CPU $TAG"; adb shell top -b -n 4 -d 3 -o PID,%CPU,RES,ARGS | grep -E "mcultimate|sandboxed" | head -12
   echo "MEM $TAG"; adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS|TOTAL:|Graphics|Native Heap|Java Heap" | head -6
-  adb shell dumpsys meminfo | grep -iE "webview|sandboxed" | head -4
+  adb shell dumpsys meminfo -s | grep -E "K: |sandboxed|mcultimate" | grep -E "mcultimate|sandboxed" | head -6
   adb exec-out screencap -p > shots/bench/${TAG}_end.png
   for f in 10s 30s end; do echo "::group::SHOT_${TAG}_$f"; base64 -w0 shots/bench/${TAG}_$f.png; echo; echo "::endgroup::"; done
 }
