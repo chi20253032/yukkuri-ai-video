@@ -20,6 +20,10 @@ key KEYCODE_MEDIA_PAUSE; shot paused 6
 key KEYCODE_DPAD_UP; shot chapters 6
 key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_DOWN; shot chapters_focus 4
 key KEYCODE_BACK; shot focus_row 4
+# bookmark: chapters button -> left is the flag button; add one, then open the chapter list (bookmark listed under the chapters)
+key KEYCODE_DPAD_LEFT; key KEYCODE_DPAD_CENTER; shot bookmark_added 1
+key KEYCODE_DPAD_RIGHT; key KEYCODE_DPAD_CENTER; shot bookmark_list 5
+key KEYCODE_BACK
 key KEYCODE_DPAD_RIGHT; key KEYCODE_DPAD_CENTER; shot settings 6
 key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_CENTER; shot settings_toggle 4
 # resume prompt: leave with HOME (saves the position) and open again without seek
