@@ -13,8 +13,18 @@ android {
         versionCode = (System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
         versionName = "2.0." + ((System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 9) - 9)
     }
+    val ksFile = System.getenv("KS_FILE")
+    signingConfigs {
+        if (ksFile != null) create("release") {
+            storeFile = file(ksFile)
+            storePassword = System.getenv("KS_PASS")
+            keyAlias = "mcultimate"
+            keyPassword = System.getenv("KS_PASS")
+        }
+    }
     buildTypes {
-        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
+        // Fixed release key on CI so updates install over the previous version; local builds fall back to debug.
+        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName(if (ksFile != null) "release" else "debug") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
