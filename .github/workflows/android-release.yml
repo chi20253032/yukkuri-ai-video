@@ -21,6 +21,8 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - run: echo "VER=2.0.$(( ${{ github.run_number }} - 9 ))" >> $GITHUB_ENV
+      - name: Smoke test (every part runs to the end)
+        run: for p in 1 2 3 4 5; do ./gradlew testReleaseUnitTest --build-cache --rerun-tasks -q -Dpart=p$p -Dstep=60 -Dout=/tmp/t$p.json || exit 1; test -s /tmp/t$p.json || exit 1; done
       - name: Release key
         env: { KS_B64: "${{ secrets.MC_KEYSTORE_B64 }}" }
         run: |
