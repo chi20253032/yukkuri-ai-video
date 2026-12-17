@@ -15,7 +15,7 @@ class HudState {
     @Volatile var t = 0.0; @Volatile var hp = 20.0; @Volatile var heldSlot = 0; @Volatile var tier = 0
     @Volatile var counts = IntArray(9); @Volatile var labels = Array(9) { "" }; @Volatile var tiers = IntArray(9); @Volatile var mined = 0; @Volatile var placed = 0; @Volatile var kills = 0; @Volatile var diamonds = 0
     @Volatile var bossFrac = -1.0; @Volatile var bossName = ""; @Volatile var fps = false; @Volatile var hurt = 0.0; @Volatile var day = 1.0
-    @Volatile var playing = true; @Volatile var seeking = false; @Volatile var bx = 0; @Volatile var by = 0; @Volatile var bz = 0
+    @Volatile var bar = 0f; @Volatile var ended = false; @Volatile var playing = true; @Volatile var seeking = false; @Volatile var bx = 0; @Volatile var by = 0; @Volatile var bz = 0
 }
 
 class EpisodeUi(json: JSONObject) {
@@ -82,20 +82,20 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
         if (!cine) {
             // objectives
             if (objsOn) {
-                var y = 22 * u
-                box(c, 10 * u, 10 * u, 170 * u, (18 + ui.objs.size * 20) * u, 0x66000000)
+                var y = 22 * u + 62 * u * st.bar
+                box(c, 10 * u, 10 * u + 62 * u * st.bar, 170 * u, (18 + ui.objs.size * 20) * u + 62 * u * st.bar, 0x66000000)
                 for (o in ui.objs) { val dn = t >= o.t; y += 20 * u; val col = if (dn) 0xFF8CF08C.toInt() else Color.WHITE
                     Icons.draw(c, if (dn) Ic.CHECK else Ic.BOX, 25 * u, y - 6.5f * u, 12 * u, col); text(c, o.l, 36 * u, y - 2 * u, 13f, col) }
             }
             // clock / coords
             text(c, "X ${st.bx}  Y ${st.by}  Z ${st.bz}", W - 12 * u, 24 * u, 12f, Color.WHITE, Paint.Align.RIGHT)
             // hearts
-            val hx = W / 2 - 150 * u; val hy = H - 74 * u
+            val lift = 104 * u * st.bar; val hx = W / 2 - 150 * u; val hy = H - 74 * u - lift
             for (h in 0 until 10) { val cl = if (st.hp >= 2 * h + 2) 0xFFE53935.toInt() else if (st.hp >= 2 * h + 1) 0xFFEF9A9A.toInt() else 0x55FFFFFF
                 p.color = cl; c.drawRect(hx + h * 15 * u, hy, hx + h * 15 * u + 11 * u, hy + 11 * u, p) }
             text(c, "Lv ${st.mined / 12}", W / 2 + 150 * u, hy + 10 * u, 12f, 0xFF9CFF6A.toInt(), Paint.Align.RIGHT)
             // hotbar
-            val sw = 34 * u; val x0 = W / 2 - sw * 4.5f; val y0 = H - 54 * u
+            val sw = 34 * u; val x0 = W / 2 - sw * 4.5f; val y0 = H - 54 * u - lift
             box(c, x0 - 3 * u, y0 - 3 * u, x0 + sw * 9 + 3 * u, y0 + sw + 3 * u, 0x88000000.toInt(), 4f)
             for (s in 0 until 9) {
                 val l = x0 + s * sw; val tier = st.tiers[s]
@@ -143,7 +143,7 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
         val li = ui.lineAt(t)
         if (capOn && li >= 0 && t < ui.lines[li].t + ui.lines[li].dur) {
             val s = ui.lines[li].text; tp.textSize = 19f * u; val tw = tp.measureText(s)
-            val by = if (cine) H * .91f - 14 * u else H - 92 * u
+            val by = if (cine) H * .91f - 14 * u - 70 * u * st.bar else H - 92 * u - 104 * u * st.bar
             box(c, W / 2 - tw / 2 - 16 * u, by - 30 * u, W / 2 + tw / 2 + 16 * u, by + 10 * u, 0xB0000000.toInt())
             text(c, s, W / 2, by - 3 * u, 19f, Color.WHITE, Paint.Align.CENTER, false)
         }

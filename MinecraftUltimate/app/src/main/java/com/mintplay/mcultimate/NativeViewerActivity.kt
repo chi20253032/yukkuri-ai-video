@@ -58,9 +58,12 @@ class NativeViewerActivity : Activity(), PlayerHost {
         hud?.capOn = pset.caps; hud?.objsOn = pset.objs
     }
 
-    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
-        val c = ctl ?: return super.onKeyDown(keyCode, event)
-        return c.key(keyCode) || super.onKeyDown(keyCode, event)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val c = ctl ?: return super.dispatchKeyEvent(event)
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_HOME || event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(event)
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) return c.key(event.keyCode) || super.dispatchKeyEvent(event)
+        if (event.action == android.view.KeyEvent.ACTION_UP && event.keyCode == android.view.KeyEvent.KEYCODE_BACK) return true
+        return super.dispatchKeyEvent(event)
     }
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { val c = ctl; if (c == null) super.onBackPressed() else c.key(android.view.KeyEvent.KEYCODE_BACK) }
@@ -160,6 +163,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 dt *= pset.speed
                 acc = minOf(acc + dt, .5)
                 while (acc >= STEP) { acc -= STEP; sm.simStep(STEP) }
+                hs.ended = sm.simT >= endT - .05
                 if (sm.simT >= endT) { sm.simT = endT; if (playing) runOnUiThread { if (playing) togglePlay() } }
                 sm.updateCamera(dt, sm.simT, false)
                 val ff = fx!!; ff.debris.update(dt); ff.sparks.update(dt)

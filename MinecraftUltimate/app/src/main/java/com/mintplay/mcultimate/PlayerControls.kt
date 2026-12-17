@@ -59,13 +59,13 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
     override fun onDraw(c: Canvas) {
         val W = width.toFloat(); val H = height.toFloat(); val u = dp
         val now = SystemClock.uptimeMillis()
-        if (st.t >= ui.end - 1.2 && !endShown) { endShown = true; prompt = Prompt.END; panel = Panel.NONE; focus = "e_next"; host.setPlay(false) }
-        if (st.t < ui.end - 5) endShown = false
+        if ((st.t >= ui.end - 1.2 || st.ended) && !endShown) { endShown = true; prompt = Prompt.END; panel = Panel.NONE; focus = "e_next"; host.setPlay(false) }
+        if (st.t < ui.end - 5 && !st.ended) endShown = false
         val keep = !st.playing || panel != Panel.NONE || prompt != Prompt.NONE || dragSeek
         if (!keep && now - lastTouch > 3200) wantShown = false
         shown += ((if (wantShown || keep) 1f else 0f) - shown) * .25f
         items.clear()
-        val a = shown
+        val a = shown; st.bar = shown
         if (a > .02f) {
             // gradients top and bottom
             p.shader = LinearGradient(0f, H - 150 * u, 0f, H, 0, alphaOf(0xD0000000.toInt(), a), Shader.TileMode.CLAMP); c.drawRect(0f, H - 150 * u, W, H, p)

@@ -22,9 +22,11 @@ key KEYCODE_BACK; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_RIGHT; key KEYCODE_DPA
 for i in 1 2 3 4 5; do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done; key KEYCODE_DPAD_CENTER; shot settings 6
 key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_CENTER; shot settings_toggle 4
 # resume prompt: leave with HOME (saves the position) and open again without seek
-key KEYCODE_HOME; adb shell am start -W -n $PKG/.NativeViewerActivity --es part p5; sleep 25; shot resume 2
+key KEYCODE_HOME; sleep 3; adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.NativeViewerActivity --es part p5; sleep 30; shot resume 2
+key KEYCODE_DPAD_RIGHT; shot resume_focus 3
 # end prompt
-start p1 1196; shot end 10
+start p1 1199; shot end 30
+key KEYCODE_DPAD_LEFT; shot end_focus 3
 # library emoji check, BGM screen
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity; sleep 8
 for i in $(seq 1 8); do adb shell input keyevent KEYCODE_DPAD_DOWN; sleep .5; done; key KEYCODE_DPAD_CENTER; shot bgm 6
