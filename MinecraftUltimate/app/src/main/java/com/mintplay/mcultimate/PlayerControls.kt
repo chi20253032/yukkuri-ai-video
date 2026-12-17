@@ -45,6 +45,13 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
     private var dragSeek = false; private var dragT = 0.0; private var downX = 0f; private var downY = 0f; private var panelScroll = 0f; private var scrollStartY = 0f; private var moved = false
 
     init { isFocusable = true; isFocusableInTouchMode = true }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); requestFocus() }
+    // Pre-IME runs before the framework spends the first D-pad press on leaving touch mode.
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_HOME || keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        if (event.action == KeyEvent.ACTION_DOWN) return key(keyCode)
+        return keyCode == KeyEvent.KEYCODE_BACK
+    }
 
     fun poke() { lastTouch = SystemClock.uptimeMillis(); wantShown = true }
     private val barVisible get() = shown > .02f

@@ -101,7 +101,7 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
             for (s in 0 until 9) {
                 val l = x0 + s * sw; val tier = st.tiers[s]
                 p.color = 0x55303030; c.drawRect(l + 2 * u, y0 + 2 * u, l + sw - 2 * u, y0 + sw - 2 * u, p)
-                if (icons.get(st.labels[s], tier) != null) icons.draw(c, st.labels[s], tier, l + 5 * u, y0 + 5 * u, sw - 10 * u)
+                if (icons.get(st.labels[s], tier) != null) icons.draw(c, st.labels[s], tier, l + 3 * u, y0 + 3 * u, sw - 6 * u)
                 else text(c, st.labels[s].take(3), l + sw / 2, y0 + sw / 2 + 4 * u, 9f, Color.WHITE, Paint.Align.CENTER)
                 if (st.counts[s] > 0) text(c, st.counts[s].toString(), l + sw - 3 * u, y0 + sw - 3 * u, 10f, Color.WHITE, Paint.Align.RIGHT)
                 if (s == st.heldSlot) { p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = Color.WHITE; c.drawRect(l + 1 * u, y0 + 1 * u, l + sw - 1 * u, y0 + sw - 1 * u, p); p.style = Paint.Style.FILL }
