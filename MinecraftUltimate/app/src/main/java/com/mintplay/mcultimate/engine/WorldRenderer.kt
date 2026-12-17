@@ -42,7 +42,7 @@ precision highp float;
 uniform sampler2D src; uniform vec2 texel; in vec2 uv; out vec4 fragColor;
 void main(){vec3 c=vec3(0.);
 for(int i=0;i<4;i++){vec2 o=vec2(float(i&1)-.5,float(i>>1)-.5)*texel*2.;c+=texture(src,uv+o).rgb;}c*=.25;
-float l=dot(c,vec3(.2126,.7152,.0722));fragColor=vec4(c*smoothstep(.62,.95,l),1.);}"""
+float l=dot(c,vec3(.2126,.7152,.0722));float k=smoothstep(.86,1.,l);fragColor=vec4(c*k*k,1.);}"""
         const val BLUR_FS = """#version 300 es
 precision highp float;
 uniform sampler2D src; uniform vec2 dir; in vec2 uv; out vec4 fragColor;
@@ -52,7 +52,7 @@ c+=(texture(src,uv+dir*3.23).rgb+texture(src,uv-dir*3.23).rgb)*.07;fragColor=vec
         const val COMP_FS = """#version 300 es
 precision highp float;
 uniform sampler2D scene; uniform sampler2D bloom; uniform float strength; in vec2 uv; out vec4 fragColor;
-void main(){vec3 c=texture(scene,uv).rgb;vec3 b=texture(bloom,uv).rgb;c=c+b*strength*(1.-c*.5);fragColor=vec4(c,1.);}"""
+void main(){vec3 c=texture(scene,uv).rgb;vec3 b=texture(bloom,uv).rgb;c=c+b*strength*(1.-c);fragColor=vec4(c,1.);}"""
 
         const val BLOCK_FS = """#version 300 es
 precision highp float; precision highp int;
@@ -358,7 +358,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         glUseProgram(compP)
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, scTex); glUniform1i(glGetUniformLocation(compP, "scene"), 0)
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, bTex[0]); glUniform1i(glGetUniformLocation(compP, "bloom"), 1)
-        u1(compP, "strength", if (world.DIM != 0) 1.15 else .85); full.draw()
+        u1(compP, "strength", if (world.DIM != 0) 1.0 else .55); full.draw()
         glActiveTexture(GL_TEXTURE0); glDepthMask(true); glEnable(GL_DEPTH_TEST)
     }
 
