@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
         val isTv = (getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType ==
             Configuration.UI_MODE_TYPE_TELEVISION || packageManager.hasSystemFeature("android.software.leanback")
         setContent {
-            var openId by rememberSaveable { mutableStateOf<String?>(null) }
+            var openId by rememberSaveable { mutableStateOf<String?>(intent.getStringExtra("open")) }
             val open = Catalog.all.firstOrNull { it.id == openId }
             MuTheme(tv = isTv) {
                 if (open == null) {
