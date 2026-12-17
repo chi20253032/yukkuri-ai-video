@@ -52,9 +52,17 @@ class NativeViewerActivity : Activity(), PlayerHost {
         if (partNum < 5) startActivity(android.content.Intent(this, NativeViewerActivity::class.java).putExtra("part", "p${partNum + 1}"))
         finish()
     }
+    /** Render resolution follows the quality setting; the surface is scaled up by the compositor. */
+    private fun applyQuality() {
+        if (!::view.isInitialized) return
+        val k = PlayerSettings.SCALE[pset.quality.coerceIn(0, 2)]
+        val w = view.width; val h = view.height
+        if (w > 0 && h > 0) { if (k >= .99f) view.holder.setSizeFromLayout() else view.holder.setFixedSize((w * k).toInt(), (h * k).toInt()) }
+    }
     override fun settingsChanged() {
         audio?.musicOn = pset.music; audio?.sfxOn = pset.sfx; narr?.enabled = pset.voice; narr?.rate = pset.speed
         if (!pset.voice) narr?.stop()
+        applyQuality()
         hud?.capOn = pset.caps; hud?.objsOn = pset.objs; info?.capOn = pset.caps; info?.objsOn = pset.objs
     }
 
@@ -79,6 +87,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         seekT = intent.getFloatExtra("seek", 0f).toDouble(); traceMode = intent.getBooleanExtra("trace", false); snapMode = intent.getBooleanExtra("snap", false)
         partId = part
         view.preserveEGLContextOnPause = true
+        view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or2, ob -> if (r - l != or2 - ol || b - t != ob - ot) view.post { applyQuality() } }
         view.setRenderer(R(part, bake))
         val uiFile = "native/$part.ui.json"
         if (!bake && !traceMode && assets.list("native")!!.contains("$part.ui.json")) {
@@ -177,6 +186,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 ui?.let { u -> narr?.update(u, sm.simT, playing && !hs.seeking) }
                 val mk = if (playing && !hs.seeking) sm.moodAt(sm.simT) else ""
                 if (mk != moodKey) { moodKey = mk; val tt = sm.simT; runOnUiThread { if (mk.isEmpty()) audio?.stopMusic() else audio?.bgm(mk, tt, true) } }
+                wr.hq = pset.quality <= 1
                 wr.rebuildDirty(3)
                 val b = sm.bot.b; val sk = sm.world.skyAt(kotlin.math.floor(b.x).toInt(), kotlin.math.floor(b.y + 1).toInt(), kotlin.math.floor(b.z).toInt())
                 val tr = lerp(14.0, 4.0, env.day * sk); val tr2 = if (sm.camFps) tr * 1.2 else tr

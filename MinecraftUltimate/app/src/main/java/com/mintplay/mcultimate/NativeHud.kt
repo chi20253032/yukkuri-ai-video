@@ -66,6 +66,7 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
     /** Portrait: the stage is a small 16:9 strip; captions and objectives move to the info panel below and the bar does not overlap. */
     var portrait = false
     private var k = 1f
+    private val vig = Paint(); private var vigW = 0f; private var vigH = 0f
     private val icons = ItemIcons(ctx)
     private val SLOT_NAMES = arrayOf("斧", "ツルハシ", "剣", "弓", "木材", "丸石", "ガラス", "ランプ", "ダイヤ")
     private val TIER_COL = intArrayOf(0xFF9C7A4A.toInt(), 0xFF8E8E8E.toInt(), 0xFFD8D8D8.toInt(), 0xFF5BE3D9.toInt())
@@ -86,6 +87,9 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
         val bar = if (portrait) 0f else st.bar
         val showObjs = objsOn && !portrait; val showCap = capOn && !portrait
         val cine = ui.cineAt(t)
+        // soft vignette (cinematic look the web version does not have)
+        if (vigW != W || vigH != H) { vigW = W; vigH = H; vig.shader = RadialGradient(W / 2, H / 2, max(W, H) * .72f, intArrayOf(0, 0, 0x55000000), floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP) }
+        c.drawRect(0f, 0f, W, H, vig)
         if (cine) { p.color = Color.BLACK; c.drawRect(0f, 0f, W, H * .09f, p); c.drawRect(0f, H * .91f, W, H, p) }
         if (!cine) {
             // objectives

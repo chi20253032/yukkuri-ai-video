@@ -27,7 +27,7 @@ void main(){vUv=uv;vL=light;vec4 wp=vec4(position,1.);vW=wp.xyz;vec4 mv=viewMatr
 
         const val BLOCK_FS = """#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D map;uniform float uTime;uniform vec3 uSunD;uniform vec3 uAmb;uniform vec3 uFogC;uniform vec2 uFogR;uniform vec4 uLights[8];uniform float uAlpha;uniform float uMin;
+uniform sampler2D map;uniform float uTime;uniform vec3 uSunD;uniform vec3 uAmb;uniform vec3 uFogC;uniform vec2 uFogR;uniform vec4 uLights[8];uniform float uAlpha;uniform float uMin;uniform vec3 uCam;uniform vec3 uSkyT;uniform vec3 uSkyB;uniform float uHQ;
 in vec2 vUv;in vec3 vL;in vec3 vW;in float vD;
 out vec4 fragColor;
 void main(){vec4 t=texture(map,vUv);if(t.a<.5)discard;vec3 tor=vec3(0.);
@@ -43,11 +43,18 @@ lit=mix(lit,lit*vec3(.86,.92,1.08),(1.-vL.x)*.5*day);
 lit*=mix(vec3(1.),vec3(1.06,1.0,.92),sun*day*vL.y);
 float gr=fract(sin(dot(floor(vW-nrm*.01),vec3(12.9898,78.233,37.719)))*43758.5453);
 vec3 col=t.rgb*lit*(.955+.09*gr);
-if(uAlpha<.99){float w=sin(vW.x*1.7+uTime*1.3)*sin(vW.z*1.3-uTime*1.1);col+=vec3(.08,.12,.16)*smoothstep(.55,1.,w)*day;col=mix(col,col*vec3(.75,.9,1.1),.25);}
+if(uAlpha<.99){float w=sin(vW.x*1.7+uTime*1.3)*sin(vW.z*1.3-uTime*1.1);col+=vec3(.08,.12,.16)*smoothstep(.55,1.,w)*day;col=mix(col,col*vec3(.75,.9,1.1),.25);
+if(uHQ>.5&&nrm.y>.5){vec3 V=normalize(uCam-vW);
+vec2 q=vW.xz;vec3 n2=normalize(vec3(.07*sin(q.x*2.3+uTime*1.7)+.05*sin(q.y*3.1-uTime*1.3+q.x),1.,.07*cos(q.y*2.1+uTime*1.5)+.05*sin(q.x*2.9+uTime*1.1)));
+float fr=pow(1.-max(dot(V,n2),0.),4.);vec3 R=reflect(-V,n2);vec3 sk=mix(uSkyB,uSkyT,pow(clamp(R.y,0.,1.),.5));
+col=mix(col,sk*.95,clamp(fr*.75,0.,.75)*vL.y);
+float g=pow(max(dot(R,sunD),0.),140.)*smoothstep(-.02,.2,sunD.y)*vL.y;col+=vec3(1.,.93,.78)*g*2.2*day;}}
 float l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,1.12);
 col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14)*1.08;
 float fz=smoothstep(uFogR.x,uFogR.y,vD);fz=fz*fz*(3.-2.*fz);
-col=mix(col,uFogC,fz);fragColor=vec4(col,uAlpha);}"""
+col=mix(col,uFogC,fz);float a=uAlpha;
+if(uAlpha<.99&&uHQ>.5){vec3 V=normalize(uCam-vW);a=mix(uAlpha,.9,pow(1.-abs(dot(V,nrm)),3.)*.8);}
+fragColor=vec4(col,a);}"""
 
         const val SKY_VS = """#version 300 es
 precision highp float;
@@ -57,7 +64,8 @@ void main(){vD=position;gl_Position=mvp*vec4(position,1.);}"""
 precision highp float;
 in vec3 vD;uniform vec3 uTop;uniform vec3 uBot;uniform vec3 uSunDir;uniform float uGlow; out vec4 fragColor;
 void main(){vec3 d=normalize(vD);float h=clamp(d.y,0.,1.);vec3 c=mix(uBot,uTop,pow(h,.5));float s=max(dot(d,normalize(uSunDir)),0.);
-c+=vec3(1.,.55,.25)*pow(s,8.)*uGlow*.5;c+=vec3(1.,.8,.55)*pow(s,70.)*uGlow;fragColor=vec4(c,1.);}"""
+c+=vec3(1.,.55,.25)*pow(s,8.)*uGlow*.5;c+=vec3(1.,.8,.55)*pow(s,70.)*uGlow;c=mix(c,uBot*1.06,exp(-abs(d.y)*14.)*.35);
+c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;fragColor=vec4(c,1.);}"""
 
         /** three.js SpriteMaterial (r128) without rotation, center (.5,.5). */
         const val SPRITE_VS = """#version 300 es
@@ -93,6 +101,24 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
     private lateinit var skyMesh: GlMesh; private lateinit var quad: GlMesh; private lateinit var box: GlMesh
     private lateinit var mesher: Mesher
     val lights = FloatArray(32)
+    /** High quality: water reflections and glints. */
+    var hq = true
+    private val camPos = Vec3()
+    private val cq = FloatArray(4); private val cp = FloatArray(4)
+    /** True when the chunk's box may be on screen (all 8 corners outside one clip plane -> hidden). */
+    private fun chunkVisible(ci: Int): Boolean {
+        val x0 = (ci % world.NCX) * World.CH.toFloat(); val z0 = (ci / world.NCX) * World.CH.toFloat(); val s = World.CH.toFloat(); val hh = world.H.toFloat()
+        var out = 0x3F
+        for (k in 0 until 8) {
+            cp[0] = x0 + (if (k and 1 != 0) s else 0f); cp[1] = if (k and 2 != 0) hh else 0f; cp[2] = z0 + (if (k and 4 != 0) s else 0f); cp[3] = 1f
+            Matrix.multiplyMV(cq, 0, vp, 0, cp, 0); val w = cq[3]
+            var m = 0
+            if (cq[0] > -w) m = m or 1; if (cq[0] < w) m = m or 2; if (cq[1] > -w) m = m or 4; if (cq[1] < w) m = m or 8; if (cq[2] > -w) m = m or 16; if (cq[2] < w) m = m or 32
+            out = out and m.inv()
+            if (out == 0) return true
+        }
+        return out == 0
+    }
 
     private class Cloud(val sx: Double, val sy: Double, val sz: Double, val x: Double, val y: Double, val z: Double)
     private val clouds = ArrayList<Cloud>()
@@ -200,7 +226,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
      * the frame; [t] is the episode clock (cloud drift), [uTime] the shader animation clock.
      */
     fun render(cam: CamState, t: Double, uTime: Double, w: Int, h: Int, roots: List<Obj> = emptyList(), parts: List<Particles> = emptyList()) {
-        val c = cam.pos
+        val c = cam.pos; camPos.set(c.x, c.y, c.z)
         Matrix.setLookAtM(view, 0, c.x.toFloat(), c.y.toFloat(), c.z.toFloat(),
             cam.look.x.toFloat(), cam.look.y.toFloat(), cam.look.z.toFloat(), 0f, 1f, 0f)
         Matrix.perspectiveM(proj, 0, cam.fov.toFloat(), w.toFloat() / h, NEAR, FAR)
@@ -227,7 +253,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         // opaque chunks
         glUseProgram(blockP); blockUniforms(1.0, uTime)
         glEnable(GL_CULL_FACE); glCullFace(GL_BACK)
-        for (m in chunkO) m?.draw()
+        for (i in chunkO.indices) { val m = chunkO[i] ?: continue; if (chunkVisible(i)) m.draw() }
         ents.draw(roots, env, view, proj, false)
 
         // transparent pass: sprite (-9), clouds (0, far to near), water (2)
@@ -278,7 +304,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
         glUseProgram(blockP); blockUniforms(.62, uTime)
         glDisable(GL_CULL_FACE); glDepthMask(false)
-        for (m in chunkW) m?.draw()
+        for (i in chunkW.indices) { val m = chunkW[i] ?: continue; if (chunkVisible(i)) m.draw() }
         glDepthMask(true); glDisable(GL_BLEND)
         ents.draw(roots, env, view, proj, true, 2, Int.MAX_VALUE)
         val us = h / (2 * kotlin.math.tan(cam.fov * PI / 360))
@@ -298,5 +324,6 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         glUniform2f(glGetUniformLocation(blockP, "uFogR"), env.fogNear.toFloat(), env.fogFar.toFloat())
         glUniform4fv(glGetUniformLocation(blockP, "uLights"), 8, lights, 0)
         u1(blockP, "uAlpha", alpha); u1(blockP, "uMin", env.uMin)
+        u3(blockP, "uCam", camPos); u3(blockP, "uSkyT", env.skyTop); u3(blockP, "uSkyB", env.skyBot); u1(blockP, "uHQ", if (hq) 1.0 else 0.0)
     }
 }
