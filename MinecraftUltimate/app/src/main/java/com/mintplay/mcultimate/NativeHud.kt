@@ -63,6 +63,7 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
     private val dp = ctx.resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
     var capOn = true; var objsOn = true
+    private val icons = ItemIcons(ctx)
     private val SLOT_NAMES = arrayOf("斧", "ツルハシ", "剣", "弓", "木材", "丸石", "ガラス", "ランプ", "ダイヤ")
     private val TIER_COL = intArrayOf(0xFF9C7A4A.toInt(), 0xFF8E8E8E.toInt(), 0xFFD8D8D8.toInt(), 0xFF5BE3D9.toInt())
 
@@ -99,8 +100,9 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
             box(c, x0 - 3 * u, y0 - 3 * u, x0 + sw * 9 + 3 * u, y0 + sw + 3 * u, 0x88000000.toInt(), 4f)
             for (s in 0 until 9) {
                 val l = x0 + s * sw; val tier = st.tiers[s]
-                p.color = if (tier > 0 || s <= 2) TIER_COL[min(3, tier)] else 0xFF6D5B45.toInt(); c.drawRect(l + 7 * u, y0 + 7 * u, l + sw - 7 * u, y0 + sw - 7 * u, p)
-                text(c, st.labels[s].take(3), l + sw / 2, y0 + sw / 2 + 4 * u, 9f, Color.WHITE, Paint.Align.CENTER)
+                p.color = 0x55303030; c.drawRect(l + 2 * u, y0 + 2 * u, l + sw - 2 * u, y0 + sw - 2 * u, p)
+                if (icons.get(st.labels[s], tier) != null) icons.draw(c, st.labels[s], tier, l + 5 * u, y0 + 5 * u, sw - 10 * u)
+                else text(c, st.labels[s].take(3), l + sw / 2, y0 + sw / 2 + 4 * u, 9f, Color.WHITE, Paint.Align.CENTER)
                 if (st.counts[s] > 0) text(c, st.counts[s].toString(), l + sw - 3 * u, y0 + sw - 3 * u, 10f, Color.WHITE, Paint.Align.RIGHT)
                 if (s == st.heldSlot) { p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * u; p.color = Color.WHITE; c.drawRect(l + 1 * u, y0 + 1 * u, l + sw - 1 * u, y0 + sw - 1 * u, p); p.style = Paint.Style.FILL }
             }
