@@ -26,7 +26,7 @@ android {
     }
     buildTypes {
         // Fixed release key so updates install over the previous version.
-        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName(if (ksFile != null) "release" else "debug") }
+        release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"); signingConfig = signingConfigs.getByName(if (ksFile != null) "release" else "debug") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

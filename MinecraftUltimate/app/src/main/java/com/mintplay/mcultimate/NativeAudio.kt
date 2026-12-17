@@ -21,7 +21,10 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     private val pool = SoundPool.Builder().setMaxStreams(12).setAudioAttributes(attrs).build()
     private val ids = HashMap<String, Int>()
-    private val pcm = HashMap<String, ShortArray>()
+    private val pcm = java.util.concurrent.ConcurrentHashMap<String, ShortArray>()
+    @Volatile private var released = false
+    /** Mood asked for before its music finished decoding: started as soon as it is ready. */
+    private var pending: Pair<String, Double>? = null; private var pendingAt = 0L
     private var sr = 32000
     private val main = Handler(Looper.getMainLooper())
     private class Voice(val track: AudioTrack, var gain: Float, var target: Float)
@@ -32,16 +35,19 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
 
     init {
         val files = ctx.assets.list("native/audio") ?: emptyArray()
-        for (f in files) {
-            if (f.startsWith("sfx_")) ctx.assets.openFd("native/audio/$f").use { ids[f.removePrefix("sfx_").removeSuffix(".wav")] = pool.load(it, 1) }
-            else if (f.startsWith("bgm_") || f.startsWith(prefix + "bgm_")) {
-                val b = ctx.assets.open("native/audio/$f").use { it.readBytes() }
-                val bb = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN); sr = bb.getInt(24)
-                val n = (b.size - 44) / 2; val s = ShortArray(n); bb.position(44); bb.asShortBuffer().get(s)
-                val key = f.removePrefix(prefix).removePrefix("bgm_").removeSuffix(".wav")
-                if (f.startsWith(prefix) || key !in pcm) pcm[key] = s
+        for (f in files) if (f.startsWith("sfx_") && f.endsWith(".ogg")) ctx.assets.openFd("native/audio/$f").use { ids[f.removePrefix("sfx_").removeSuffix(".ogg")] = pool.load(it, 1) }
+        // Music: decode off the UI thread; a part's own track wins over the shared one.
+        val music = files.filter { it.endsWith(".ogg") && (it.startsWith("bgm_") || it.startsWith(prefix + "bgm_")) }.sortedBy { if (it.startsWith(prefix)) 0 else 1 }
+        Thread {
+            for (f in music) {
+                if (released) break
+                val key = f.removePrefix(prefix).removePrefix("bgm_").removeSuffix(".ogg")
+                if (pcm.containsKey(key)) continue
+                val d = AudioDecode.decode(ctx, "native/audio", f.removeSuffix(".ogg")) ?: continue
+                sr = d.rate; pcm[key] = d.data
+                main.post { val p = pending; if (p != null && p.first == key && !released) { pending = null; curMood = ""; bgm(key, p.second + (System.currentTimeMillis() - pendingAt) / 1000.0, true) } }
             }
-        }
+        }.apply { priority = Thread.MIN_PRIORITY }.start()
         main.post(object : Runnable { override fun run() { fade(); main.postDelayed(this, 50) } })
     }
 
@@ -60,7 +66,7 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
     fun bgm(mood: String, t: Double, playing: Boolean) {
         if (!playing) { stopMusic(); return }
         if (mood == curMood) return
-        val data = pcm[mood] ?: return
+        val data = pcm[mood] ?: run { pending = mood to t; pendingAt = System.currentTimeMillis(); voices.values.forEach { it.target = 0f }; curMood = mood; return }
         voices.values.forEach { it.target = 0f }
         val tr = AudioTrack.Builder().setAudioAttributes(attrs)
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
@@ -74,6 +80,7 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
     }
 
     fun stopMusic() {
+        pending = null
         if (curMood.isEmpty()) return
         voices.values.forEach { it.target = 0f }; curMood = ""
     }
@@ -90,5 +97,5 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
         pool.play(id, SFX, SFX, 1, 0, 1f)
     }
 
-    fun release() { main.removeCallbacksAndMessages(null); voices.values.forEach { try { it.track.release() } catch (_: Exception) {} }; voices.clear(); pool.release() }
+    fun release() { released = true; main.removeCallbacksAndMessages(null); voices.values.forEach { try { it.track.release() } catch (_: Exception) {} }; voices.clear(); pool.release() }
 }

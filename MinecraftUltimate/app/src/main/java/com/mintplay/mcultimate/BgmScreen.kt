@@ -2,7 +2,6 @@ package com.mintplay.mcultimate
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.MediaPlayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,19 +28,25 @@ data class BgmTrack(val id: String, val group: String, val name: String, val des
 
 /** Native BGM collection: plays the baked seamless loops (assets/native/bgmset), each three times, then the next one. */
 class BgmPlayer(private val ctx: Context) {
-    private var mp: MediaPlayer? = null
+    private var tr: android.media.AudioTrack? = null
+    @Volatile private var token = 0
+    /** Decodes the Ogg loop off the UI thread, then loops it sample-exactly with a static AudioTrack. */
     fun play(id: String) {
-        stop()
-        val fd = ctx.assets.openFd("native/bgmset/col_$id.wav")
-        mp = MediaPlayer().apply {
-            setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            setDataSource(fd.fileDescriptor, fd.startOffset, fd.length); fd.close()
-            isLooping = true; prepare(); start()
-        }
+        stop(); val my = ++token
+        Thread {
+            val d = AudioDecode.decode(ctx, "native/bgmset", "col_$id") ?: return@Thread
+            if (my != token) return@Thread
+            val t = android.media.AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                .setAudioFormat(android.media.AudioFormat.Builder().setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setSampleRate(d.rate).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(d.data.size * 2).setTransferMode(android.media.AudioTrack.MODE_STATIC).build()
+            t.write(d.data, 0, d.data.size); t.setLoopPoints(0, d.data.size, -1)
+            synchronized(this) { if (my != token) { t.release(); return@Thread }; tr = t; t.play() }
+        }.start()
     }
-    fun pause() { mp?.takeIf { it.isPlaying }?.pause() }
-    fun resume() { mp?.start() }
-    fun stop() { mp?.release(); mp = null }
+    fun pause() { synchronized(this) { runCatching { tr?.pause() } } }
+    fun resume() { synchronized(this) { runCatching { tr?.play() } } }
+    fun stop() { synchronized(this) { token++; runCatching { tr?.stop(); tr?.release() }; tr = null } }
 }
 
 fun loadBgmSet(ctx: Context): List<BgmTrack> {
