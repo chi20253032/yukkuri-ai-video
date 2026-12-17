@@ -31,6 +31,7 @@ jobs:
       - run: cp app/build/outputs/apk/release/app-release.apk MinecraftUltimate-v${{ env.VER }}.apk
       - name: Release notes
         run: |
+          if [ -s RELEASE_NOTES.md ]; then cp RELEASE_NOTES.md notes.md; cat notes.md; exit 0; fi
           PREV=$(git tag -l 'mcultimate-v*' --sort=-v:refname | head -1)
           { echo "## 変更点"; git log --no-merges --pretty='- %s' ${PREV:+$PREV..}HEAD -- . | grep -viE 'bench|^- (wip|merge)' | head -30
             echo; echo "インストール: 下の APK をダウンロードして開いてください。"; } > notes.md
