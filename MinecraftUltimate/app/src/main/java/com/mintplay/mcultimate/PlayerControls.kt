@@ -18,8 +18,9 @@ class PlayerSettings(ctx: Context) {
     /** 0 high, 1 standard, 2 battery saver. */
     var quality = sp.getInt("quality", 1)
     var showFps = sp.getBoolean("fps", false)
+    var autoNext = sp.getBoolean("autonext", false)
     fun save() = sp.edit().putBoolean("music", music).putBoolean("sfx", sfx).putBoolean("voice", voice).putBoolean("caps", caps)
-        .putBoolean("objs", objs).putFloat("speed", speed.toFloat()).putInt("quality", quality).putBoolean("fps", showFps).apply()
+        .putBoolean("objs", objs).putFloat("speed", speed.toFloat()).putInt("quality", quality).putBoolean("fps", showFps).putBoolean("autonext", autoNext).apply()
     companion object { val SPEEDS = doubleArrayOf(.5, .75, 1.0, 1.25, 1.5, 2.0); val QUALITY = arrayOf("高画質", "標準", "省電力"); val SCALE = floatArrayOf(1f, .85f, .6f) }
 }
 
@@ -69,7 +70,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
     override fun onDraw(c: Canvas) {
         val W = width.toFloat(); val H = height.toFloat(); val u = dp
         val now = SystemClock.uptimeMillis()
-        if ((st.t >= ui.end - 1.2 || st.ended) && !endShown) { endShown = true; prompt = Prompt.END; panel = Panel.NONE; focus = "e_next"; host.setPlay(false) }
+        if ((st.t >= ui.end - 1.2 || st.ended) && !endShown) { endShown = true; autoNextAt = now + 6000; prompt = Prompt.END; panel = Panel.NONE; focus = "e_next"; host.setPlay(false) }
         if (st.t < ui.end - 5 && !st.ended) endShown = false
         val keep = !st.playing || panel != Panel.NONE || prompt != Prompt.NONE || dragSeek
         if (!keep && now - lastTouch > 3200) wantShown = false
@@ -95,10 +96,13 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             if (fSeek) { p.style = Paint.Style.STROKE; p.strokeWidth = 2 * u; p.color = alphaOf(ACCENT, a); c.drawRect(fx - kr - 3 * u, sy - kr - 3 * u, fx + kr + 3 * u, sy + kr + 3 * u, p); p.style = Paint.Style.FILL }
             items.add(Item("seek", 1, RectF(x0 - 10 * u, sy - 22 * u, x1 + 10 * u, sy + 22 * u)) {})
             if (dragSeek) {   // preview bubble
-                val lab = fmt(dragT) + (if (ci >= 0) "  " + ui.cards[ci].h else ""); tp.textSize = 13 * u; val tw = tp.measureText(lab) + 20 * u
-                val bx = (fx - tw / 2).coerceIn(8 * u, W - tw - 8 * u)
-                p.color = 0xE0101418.toInt(); c.drawRoundRect(bx, sy - 54 * u, bx + tw, sy - 24 * u, 6 * u, 6 * u, p)
-                text(c, lab, bx + tw / 2, sy - 34 * u, 13f, Color.WHITE, Paint.Align.CENTER)
+                val lab = fmt(dragT) + (if (ci >= 0) "  " + ui.cards[ci].h else "")
+                val li = ui.lineAt(dragT); val line = if (li >= 0) ui.lines[li].text.let { if (it.length > 26) it.take(25) + "…" else it } else ""
+                tp.textSize = 13 * u; val tw = max(tp.measureText(lab), tp.measureText(line)) + 24 * u
+                val bx = (fx - tw / 2).coerceIn(8 * u, W - tw - 8 * u); val top = sy - (if (line.isEmpty()) 54 else 76) * u
+                p.color = 0xE8101418.toInt(); c.drawRoundRect(bx, top, bx + tw, sy - 24 * u, 6 * u, 6 * u, p)
+                text(c, lab, bx + tw / 2, top + 20 * u, 13f, ACCENT, Paint.Align.CENTER)
+                if (line.isNotEmpty()) text(c, line, bx + tw / 2, top + 42 * u, 13f, Color.WHITE, Paint.Align.CENTER)
             }
             // buttons row
             val by = H - 32 * u; val bs = 44 * u
@@ -110,7 +114,8 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             if (st.seeking) text(c, "読み込み中…", x + 150 * u, by + 5 * u, 13f, alphaOf(ACCENT, a))
             var rx = W - 16 * u - bs
             button(c, "set", 2, RectF(rx, by - bs / 2, rx + bs, by + bs / 2), Ic.GEAR, a) { panel = if (panel == Panel.SETTINGS) Panel.NONE else Panel.SETTINGS; focus = "s0" }; rx -= bs + 4 * u
-            button(c, "chap", 2, RectF(rx, by - bs / 2, rx + bs, by + bs / 2), Ic.LIST, a) { openChapters() }
+            button(c, "chap", 2, RectF(rx, by - bs / 2, rx + bs, by + bs / 2), Ic.LIST, a) { openChapters() }; rx -= bs + 4 * u
+            button(c, "mark", 2, RectF(rx, by - bs / 2, rx + bs, by + bs / 2), Ic.FLAG, a) { addMark() }
             // centre play icon while paused
             if (!st.playing && prompt == Prompt.NONE && panel == Panel.NONE && !st.seeking) {
                 p.color = alphaOf(0x99000000.toInt(), a); c.drawCircle(W / 2, H / 2, 38 * u, p); Icons.draw(c, Ic.PLAY, W / 2 + 3 * u, H / 2, 34 * u, alphaOf(Color.WHITE, a))
@@ -118,6 +123,8 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
         }
         when (panel) { Panel.CHAPTERS -> drawChapters(c); Panel.SETTINGS -> drawSettings(c); else -> {} }
         if (prompt != Prompt.NONE) drawPrompt(c)
+        if (now < toastUntil) { tp.textSize = 14 * u; val tw = tp.measureText(toast) + 28 * u
+            p.color = 0xE0101418.toInt(); c.drawRoundRect(W / 2 - tw / 2, 70 * u, W / 2 + tw / 2, 104 * u, 8 * u, 8 * u, p); text(c, toast, W / 2, 92 * u, 14f, Color.WHITE, Paint.Align.CENTER) }
         if (focus != null && items.none { it.id == focus }) focus = null
         postInvalidateOnAnimation()
     }
@@ -155,7 +162,8 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
         text(c, "チャプター", r.left + 20 * u, 36 * u, 16f, Color.WHITE)
         button(c, "pclose", 10, RectF(r.right - 52 * u, 10 * u, r.right - 12 * u, 50 * u), Ic.CLOSE, 1f) { panel = Panel.NONE; focus = "chap" }
         val top = 62 * u; val rh = 52 * u
-        maxScroll = max(0f, ui.cards.size * rh - (height - top - 10 * u))
+        val bmRows = if (marks.isEmpty()) 0 else marks.size + 1
+        maxScroll = max(0f, (ui.cards.size + bmRows) * rh - (height - top - 10 * u))
         panelScroll = panelScroll.coerceIn(0f, maxScroll)
         c.save(); c.clipRect(r.left, top, r.right, r.bottom)
         val cur = chapterAt(st.t)
@@ -170,9 +178,40 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             if (i == cur) Icons.draw(c, Ic.PLAY, rr.right - 18 * u, rr.centerY(), 12 * u, ACCENT)
             items.add(Item("c$i", 20 + i, rr) { seekChapter(i) })
         }
+        if (marks.isNotEmpty()) {
+            val hy = top + ui.cards.size * rh - panelScroll
+            text(c, "しおり", r.left + 20 * u, hy + 32 * u, 13f, DIM)
+            for ((j, m) in marks.withIndex()) {
+                val y = top + (ui.cards.size + 1 + j) * rh - panelScroll
+                val rr = RectF(r.left + 10 * u, y, r.right - 58 * u, y + rh - 4 * u); val f = focus == "b$j"
+                p.color = 0xFF151D22.toInt(); c.drawRoundRect(rr, 6 * u, 6 * u, p)
+                if (f) { p.style = Paint.Style.STROKE; p.strokeWidth = 2 * u; p.color = ACCENT; c.drawRoundRect(rr, 6 * u, 6 * u, p); p.style = Paint.Style.FILL }
+                Icons.draw(c, Ic.FLAG, rr.left + 18 * u, rr.centerY(), 14 * u, ACCENT)
+                text(c, fmt(m), rr.left + 34 * u, rr.centerY() + 5 * u, 13f, Color.WHITE)
+                val ch = chapterAt(m); if (ch >= 0) text(c, ui.cards[ch].h, rr.left + 84 * u, rr.centerY() + 5 * u, 13f, DIM)
+                items.add(Item("b$j", 20 + ui.cards.size + j * 2, rr) { host.seekTo(m); panel = Panel.NONE })
+                val xr = RectF(r.right - 52 * u, y + 4 * u, r.right - 12 * u, y + rh - 8 * u); val fx2 = focus == "bx$j"
+                p.color = if (fx2) 0x66FFFFFF else 0x22FFFFFF; c.drawRoundRect(xr, 6 * u, 6 * u, p)
+                if (fx2) { p.style = Paint.Style.STROKE; p.strokeWidth = 2 * u; p.color = ACCENT; c.drawRoundRect(xr, 6 * u, 6 * u, p); p.style = Paint.Style.FILL }
+                Icons.draw(c, Ic.CLOSE, xr.centerX(), xr.centerY(), 14 * u, Color.WHITE)
+                items.add(Item("bx$j", 21 + ui.cards.size + j * 2, xr) { marks.removeAt(j); saveMarks(); focus = if (marks.isEmpty()) "c0" else "b${min(j, marks.size - 1)}" })
+            }
+        }
         c.restore()
     }
     private var maxScroll = 0f
+    /** Uptime when the end screen moves on by itself (continuous play); -1 once the viewer touches anything. */
+    private var autoNextAt = -1L
+    private val bmPrefs = context.getSharedPreferences("bookmarks", Context.MODE_PRIVATE)
+    private var marks: MutableList<Double> = bmPrefs.getString(title, "")!!.split(',').mapNotNull { it.toDoubleOrNull() }.sorted().toMutableList()
+    private fun saveMarks() = bmPrefs.edit().putString(title, marks.joinToString(",") { "%.1f".format(java.util.Locale.US, it) }).apply()
+    private var toast = ""; private var toastUntil = 0L
+    fun addMark() {
+        val t = st.t
+        if (marks.any { abs(it - t) < 3 }) { toast = "ここには、しおりがあります"; toastUntil = SystemClock.uptimeMillis() + 1600; return }
+        marks.add(t); marks.sort(); if (marks.size > 30) marks.removeAt(0); saveMarks()
+        toast = "しおりを追加しました  " + fmt(t); toastUntil = SystemClock.uptimeMillis() + 1600
+    }
     private fun seekChapter(i: Int) { host.seekTo(ui.cards[i].t + .05); panel = Panel.NONE; focus = "chap"; poke() }
 
     private fun drawSettings(c: Canvas) {
@@ -181,7 +220,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
         text(c, "設定", r.left + 20 * u, 36 * u, 16f, Color.WHITE)
         button(c, "pclose", 10, RectF(r.right - 52 * u, 10 * u, r.right - 12 * u, 50 * u), Ic.CLOSE, 1f) { panel = Panel.NONE; focus = "set" }
         val rows = listOf<Triple<String, String, Boolean?>>(Triple("BGM", "", set.music), Triple("効果音", "", set.sfx), Triple("ナレーション", "", set.voice),
-            Triple("字幕", "", set.caps), Triple("目標リスト", "", set.objs), Triple("再生速度", fmtSpeed(set.speed), null), Triple("画質", PlayerSettings.QUALITY[set.quality], null), Triple("FPS表示", "", set.showFps))
+            Triple("字幕", "", set.caps), Triple("目標リスト", "", set.objs), Triple("再生速度", fmtSpeed(set.speed), null), Triple("画質", PlayerSettings.QUALITY[set.quality], null), Triple("FPS表示", "", set.showFps), Triple("次のパートを自動再生", "", set.autoNext))
         val top = 66 * u; val rh = min(54 * u, (height - top - 10 * u) / rows.size)
         for ((i, row) in rows.withIndex()) {
             val rr = RectF(r.left + 10 * u, top + i * rh, r.right - 10 * u, top + (i + 1) * rh - 6 * u); val f = focus == "s$i"
@@ -207,6 +246,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             5 -> { val sp = PlayerSettings.SPEEDS; var k = sp.indexOfFirst { abs(it - set.speed) < 1e-6 }.let { if (it < 0) 2 else it }
                 val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; k = (k + d + sp.size) % sp.size; set.speed = sp[k] }
             7 -> set.showFps = !set.showFps
+            8 -> set.autoNext = !set.autoNext
             6 -> { val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; set.quality = (set.quality + d + 3) % 3 }
         }
         set.save(); host.settingsChanged()
@@ -226,7 +266,11 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             textButton(c, "r_start", 40, b2, "最初から", Ic.RESTART, false) { prompt = Prompt.NONE; focus = null; host.seekTo(0.0); host.setPlay(true); poke() }
         } else {
             text(c, "おしまい", W / 2, r.top + 40 * u, 18f, Color.WHITE, Paint.Align.CENTER)
-            text(c, "最後まで見てくれてありがとう！", W / 2, r.top + 68 * u, 14f, DIM, Paint.Align.CENTER)
+            val auto = set.autoNext && host.nextLabel == "次のパートへ" && autoNextAt > 0
+            if (auto) { val left = ((autoNextAt - SystemClock.uptimeMillis()) / 1000.0).coerceAtLeast(0.0)
+                text(c, "%d秒後に次のパートを再生します".format(kotlin.math.ceil(left).toInt()), W / 2, r.top + 68 * u, 14f, ACCENT, Paint.Align.CENTER)
+                if (left <= 0) { autoNextAt = -1L; host.openNext() } }
+            else text(c, "最後まで見てくれてありがとう！", W / 2, r.top + 68 * u, 14f, DIM, Paint.Align.CENTER)
             textButton(c, "e_again", 40, b1, "もう一度", Ic.RESTART, false) { prompt = Prompt.NONE; focus = null; host.seekTo(0.0); host.setPlay(true); poke() }
             textButton(c, "e_next", 40, b2, host.nextLabel, Ic.NEXT, true) { host.openNext() }
         }
@@ -235,6 +279,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
     // ---------- touch ----------
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val x = e.x; val y = e.y
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && prompt == Prompt.END && autoNextAt > 0 && items.none { it.row == 40 && it.rect.contains(x, y) }) autoNextAt = -1L
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x; downY = y; moved = false; scrollStartY = panelScroll
@@ -272,6 +317,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
 
     // ---------- keys (TV remote, keyboard) ----------
     fun key(code: Int): Boolean {
+        if (prompt == Prompt.END && autoNextAt > 0 && code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER) autoNextAt = -1L
         val center = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
         when (code) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> { host.togglePlay(); poke(); return true }
@@ -311,8 +357,9 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
                 }
                 else -> return false
             }
-            if (panel == Panel.CHAPTERS) { val i = focus?.drop(1)?.toIntOrNull() ?: 0; val rh = 52 * dp; val y = i * rh
-                if (y < panelScroll) panelScroll = y; if (y + rh > panelScroll + height - 72 * dp) panelScroll = y + rh - (height - 72 * dp) }
+            if (panel == Panel.CHAPTERS) items.firstOrNull { it.id == focus }?.rect?.let { rr ->
+                val top = 62 * dp; if (rr.top < top) panelScroll -= top - rr.top; if (rr.bottom > height - 10 * dp) panelScroll += rr.bottom - (height - 10 * dp)
+                panelScroll = panelScroll.coerceIn(0f, maxScroll) }
             return true
         }
         if (!barVisible || focus == null) {

@@ -29,6 +29,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.sin
 
+/** Bumped when the library comes back to the front, so progress marks re-read the saved positions. */
+object LibraryRefresh { var tick by mutableIntStateOf(0) }
+
+private class Progress(val frac: Float, val done: Boolean)
+
+@Composable
+private fun progressOf(id: String): Progress {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tick = LibraryRefresh.tick
+    return remember(id, tick) {
+        val sp = ctx.getSharedPreferences("native_resume", android.content.Context.MODE_PRIVATE)
+        val end = runCatching { org.json.JSONObject(ctx.assets.open("native/$id.meta.json").bufferedReader().readText()).getDouble("end") }.getOrDefault(0.0)
+        val pos = sp.getFloat(id, 0f).toDouble()
+        Progress(if (end > 0) (pos / end).toFloat().coerceIn(0f, 1f) else 0f, sp.getBoolean("done_$id", false))
+    }
+}
+
 @Composable
 fun LibraryScreen(tv: Boolean, onOpen: (Episode) -> Unit) {
     val first = remember { FocusRequester() }
@@ -149,9 +166,15 @@ private fun EpisodeRow(ep: Episode, focusMod: Modifier, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(ep.chip, if (ep.isSound) Palette.ion else Palette.grass)
                 Text(ep.minutes, color = Palette.dim, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                if (!ep.isSound) { val pg = progressOf(ep.id)
+                    if (pg.done) Row(verticalAlignment = Alignment.CenterVertically) { Pic(Ic.CHECK, 11.dp, Palette.grass); Spacer(Modifier.width(3.dp)); Text("視聴済み", color = Palette.grass, fontSize = 11.sp) }
+                    else if (pg.frac > .01f) Text("続きから ${(pg.frac * 100).toInt()}%", color = Palette.gold, fontSize = 11.sp) }
             }
             Text(ep.title, color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text(ep.desc, color = Palette.dim, fontSize = 13.sp)
+            if (!ep.isSound) { val pg = progressOf(ep.id)
+                if (pg.frac > .01f && !pg.done) Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).background(Palette.line)) {
+                    Box(Modifier.fillMaxWidth(pg.frac).height(3.dp).background(Palette.gold)) } }
         }
         Text(
             if (ep.isSound) "聴く" else "再生",

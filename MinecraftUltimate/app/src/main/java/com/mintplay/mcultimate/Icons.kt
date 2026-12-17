@@ -8,7 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 
 /** Flat pixel-style icons drawn with paths, so no glyph ever falls back to the system emoji font. */
-enum class Ic { CHECK, BOX, PLAY, PAUSE, BACK10, FWD10, GEAR, LIST, NOTE, BACK, NEXT, RESTART, DOT, CLOSE }
+enum class Ic { CHECK, BOX, PLAY, PAUSE, BACK10, FWD10, GEAR, LIST, NOTE, BACK, NEXT, RESTART, DOT, CLOSE, FLAG }
 
 object Icons {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -37,6 +37,7 @@ object Icons {
                 p.style = Paint.Style.STROKE; p.strokeWidth = 3.2f * u; c.drawCircle(cx, cy, 4.4f * u, p); p.style = Paint.Style.FILL }
             Ic.NOTE -> { r(9f, 1f, 11f, 12f); r(11f, 1f, 15f, 3f); r(11f, 3f, 13f, 5f); c.drawCircle(l + 7f * u, t + 12f * u, 3f * u, p) }
             Ic.DOT -> c.drawCircle(cx, cy, 2.5f * u, p)
+            Ic.FLAG -> { r(3f, 1f, 5f, 15f); r(5f, 2f, 13f, 3f); r(5f, 3f, 12f, 7f); r(5f, 7f, 13f, 8f) }
             Ic.CLOSE -> { stroke(2.4f, 3f, 3f, 13f, 13f); stroke(2.4f, 13f, 3f, 3f, 13f) }
         }
     }

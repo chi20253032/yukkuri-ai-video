@@ -135,7 +135,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
         var done = false; var frameN = 0
         var fpsFrames = 0; var fpsT0 = 0L; var slowSecs = 0
-        var wx: Weather? = null; var lastStrike = -1.0
+        var wx: Weather? = null; var lastStrike = -1.0; var doneSaved = false
         var sim: com.mintplay.mcultimate.engine.Sim? = null
         var fx: Fx? = null; var acc = 0.0; var last = 0L; var moodKey = ""
 
@@ -196,6 +196,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 acc = minOf(acc + dt, .5)
                 while (acc >= STEP) { acc -= STEP; sm.simStep(STEP) }
                 hs.ended = sm.simT >= endT - .05
+                if (hs.ended && !doneSaved) { doneSaved = true; prefs.edit().putBoolean("done_" + part, true).apply() }
                 if (sm.simT >= endT) { sm.simT = endT; if (playing) runOnUiThread { if (playing) togglePlay() } }
                 sm.updateCamera(dt, sm.simT, false)
                 val ff = fx!!; ff.debris.update(dt); ff.sparks.update(dt)
