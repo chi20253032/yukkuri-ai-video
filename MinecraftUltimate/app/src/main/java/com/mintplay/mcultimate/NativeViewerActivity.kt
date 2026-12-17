@@ -164,7 +164,10 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 val STEP = 1.0 / 60
                 val sr = seekReq
                 if (sr >= 0) {
-                    seekReq = -1.0; sm.resetSim(); fx!!.debris.clear(); fx!!.sparks.clear(); sm.FAST = true
+                    seekReq = -1.0; fx!!.debris.clear(); fx!!.sparks.clear()
+                    // forward seeks continue from here; only a jump back replays from the start
+                    if (sr < sm.simT) sm.resetSim()
+                    sm.FAST = true
                     while (sm.simT < sr) sm.simStep(STEP)
                     sm.FAST = false; wr.rebuildDirty(99999); sm.updateCamera(0.0, sm.simT, true); acc = 0.0
                     narr?.resync(ui!!, sm.simT); hs.seeking = false
