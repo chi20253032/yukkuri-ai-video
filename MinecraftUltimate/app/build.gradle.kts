@@ -13,17 +13,19 @@ android {
         versionCode = (System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
         versionName = "2.0." + ((System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 9) - 9)
     }
-    val ksFile = System.getenv("KS_FILE")
+    // Release key kept in the repository (signing/) so every build, local or CI, has the same signature.
+    val ksFile = System.getenv("KS_FILE") ?: rootProject.file("signing/release.jks").takeIf { it.exists() }?.path
+    val ksPass = System.getenv("KS_PASS") ?: rootProject.file("signing/password.txt").takeIf { it.exists() }?.readText()?.trim()
     signingConfigs {
         if (ksFile != null) create("release") {
             storeFile = file(ksFile)
-            storePassword = System.getenv("KS_PASS")
+            storePassword = ksPass
             keyAlias = "mcultimate"
-            keyPassword = System.getenv("KS_PASS")
+            keyPassword = ksPass
         }
     }
     buildTypes {
-        // Fixed release key on CI so updates install over the previous version; local builds fall back to debug.
+        // Fixed release key so updates install over the previous version.
         release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName(if (ksFile != null) "release" else "debug") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
