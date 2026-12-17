@@ -32,7 +32,7 @@ jobs:
         if: always()
         with: { name: shots, path: shots/ }
   ui:
-    if: inputs.mode != 'native'
+    if: inputs.mode == 'ui' || inputs.mode == 'bench'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -60,7 +60,7 @@ jobs:
           profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
-          script: bash .github/scripts/ui-check.sh ${{ matrix.tag }}
+          script: if [ "${{ inputs.mode }}" = bench ]; then [ ${{ matrix.tag }} = phone ] && bash .github/scripts/bench.sh || true; else bash .github/scripts/ui-check.sh ${{ matrix.tag }}; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'ui-${{ matrix.tag }}', path: shots/ }
