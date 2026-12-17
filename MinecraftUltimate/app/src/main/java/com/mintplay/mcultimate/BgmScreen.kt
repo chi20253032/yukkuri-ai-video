@@ -41,7 +41,7 @@ class BgmPlayer(private val ctx: Context) {
                 .setAudioFormat(android.media.AudioFormat.Builder().setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setSampleRate(d.rate).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
                 .setBufferSizeInBytes(d.data.size * 2).setTransferMode(android.media.AudioTrack.MODE_STATIC).build()
             t.write(d.data, 0, d.data.size); t.setLoopPoints(0, d.data.size, -1)
-            synchronized(this) { if (my != token) { t.release(); return@Thread }; tr = t; t.play() }
+            synchronized(this) { if (my != token) { t.release(); return@Thread }; tr = t; t.play(); android.util.Log.i("MU", "bgmset play $id ${d.data.size} state=${t.playState}") }
         }.start()
     }
     fun pause() { synchronized(this) { runCatching { tr?.pause() } } }

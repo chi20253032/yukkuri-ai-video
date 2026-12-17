@@ -75,6 +75,7 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
         tr.setLoopPoints(0, data.size, -1)
         tr.setPlaybackHeadPosition(((t * .37 * sr).toLong() % data.size).toInt())
         tr.setVolume(0f); tr.play()
+        android.util.Log.i("MU", "music start $mood ${data.size} state=${tr.playState}")
         voices[mood + System.nanoTime()] = Voice(tr, 0f, 1f)
         curMood = mood
     }

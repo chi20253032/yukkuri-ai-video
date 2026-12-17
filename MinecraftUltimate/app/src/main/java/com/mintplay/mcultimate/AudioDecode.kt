@@ -56,6 +56,7 @@ object AudioDecode {
         }
         codec.stop(); codec.release(); ex.release()
         val want = expected(ctx, dir, name)
+        android.util.Log.i("MU", "decode $name rate=$rate decoded=$n want=$want")
         Pcm(if (want > 0) out.copyOf(want) else out.copyOf(n), rate)
     }.getOrNull()
 }
