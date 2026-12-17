@@ -63,35 +63,42 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
     private val dp = ctx.resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
     var capOn = true; var objsOn = true
+    /** Portrait: the stage is a small 16:9 strip; captions and objectives move to the info panel below and the bar does not overlap. */
+    var portrait = false
+    private var k = 1f
     private val icons = ItemIcons(ctx)
     private val SLOT_NAMES = arrayOf("斧", "ツルハシ", "剣", "弓", "木材", "丸石", "ガラス", "ランプ", "ダイヤ")
     private val TIER_COL = intArrayOf(0xFF9C7A4A.toInt(), 0xFF8E8E8E.toInt(), 0xFFD8D8D8.toInt(), 0xFF5BE3D9.toInt())
 
     private fun fmt(t: Double): String { val s = max(0, t.toInt()); return "%d:%02d".format(s / 60, s % 60) }
     private fun text(c: Canvas, s: String, x: Float, y: Float, size: Float, col: Int, align: Paint.Align = Paint.Align.LEFT, shadow: Boolean = true) {
-        tp.textSize = size * dp; tp.textAlign = align
-        if (shadow) { tp.color = 0xC0000000.toInt(); c.drawText(s, x + 1.5f * dp, y + 1.5f * dp, tp) }
+        tp.textSize = size * dp * k; tp.textAlign = align
+        if (shadow) { tp.color = 0xC0000000.toInt(); c.drawText(s, x + 1.5f * dp * k, y + 1.5f * dp * k, tp) }
         tp.color = col; c.drawText(s, x, y, tp)
     }
-    private fun box(c: Canvas, l: Float, t: Float, r: Float, b: Float, col: Int, rad: Float = 8f) { p.color = col; c.drawRoundRect(l, t, r, b, rad * dp, rad * dp, p) }
+    private fun box(c: Canvas, l: Float, t: Float, r: Float, b: Float, col: Int, rad: Float = 8f) { p.color = col; c.drawRoundRect(l, t, r, b, rad * dp * k, rad * dp * k, p) }
     private fun sstep(a: Double, b: Double, x: Double) = min(1.0, max(0.0, (x - a) / (b - a))).let { it * it * (3 - 2 * it) }
 
     override fun onDraw(c: Canvas) {
-        val t = st.t; val W = width.toFloat(); val H = height.toFloat(); val u = dp
+        val t = st.t; val W = width.toFloat(); val H = height.toFloat()
+        // Layout was designed for a ~360dp-tall landscape screen; shrink on smaller stages.
+        k = min(1f, max(.45f, min(H / (360 * dp), W / (640 * dp)))); val u = dp * k
+        val bar = if (portrait) 0f else st.bar
+        val showObjs = objsOn && !portrait; val showCap = capOn && !portrait
         val cine = ui.cineAt(t)
         if (cine) { p.color = Color.BLACK; c.drawRect(0f, 0f, W, H * .09f, p); c.drawRect(0f, H * .91f, W, H, p) }
         if (!cine) {
             // objectives
-            if (objsOn) {
-                var y = 22 * u + 62 * u * st.bar
-                box(c, 10 * u, 10 * u + 62 * u * st.bar, 170 * u, (18 + ui.objs.size * 20) * u + 62 * u * st.bar, 0x66000000)
+            if (showObjs) {
+                var y = 22 * u + 62 * u * bar
+                box(c, 10 * u, 10 * u + 62 * u * bar, 170 * u, (18 + ui.objs.size * 20) * u + 62 * u * bar, 0x66000000)
                 for (o in ui.objs) { val dn = t >= o.t; y += 20 * u; val col = if (dn) 0xFF8CF08C.toInt() else Color.WHITE
                     Icons.draw(c, if (dn) Ic.CHECK else Ic.BOX, 25 * u, y - 6.5f * u, 12 * u, col); text(c, o.l, 36 * u, y - 2 * u, 13f, col) }
             }
             // clock / coords
             text(c, "X ${st.bx}  Y ${st.by}  Z ${st.bz}", W - 12 * u, 24 * u, 12f, Color.WHITE, Paint.Align.RIGHT)
             // hearts
-            val lift = 104 * u * st.bar; val hx = W / 2 - 150 * u; val hy = H - 74 * u - lift
+            val lift = 104 * u * bar; val hx = W / 2 - 150 * u; val hy = H - 74 * u - lift
             for (h in 0 until 10) { val cl = if (st.hp >= 2 * h + 2) 0xFFE53935.toInt() else if (st.hp >= 2 * h + 1) 0xFFEF9A9A.toInt() else 0x55FFFFFF
                 p.color = cl; c.drawRect(hx + h * 15 * u, hy, hx + h * 15 * u + 11 * u, hy + 11 * u, p) }
             text(c, "Lv ${st.mined / 12}", W / 2 + 150 * u, hy + 10 * u, 12f, 0xFF9CFF6A.toInt(), Paint.Align.RIGHT)
@@ -143,9 +150,9 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
         }
         // subtitles
         val li = ui.lineAt(t)
-        if (capOn && li >= 0 && t < ui.lines[li].t + ui.lines[li].dur) {
+        if (showCap && li >= 0 && t < ui.lines[li].t + ui.lines[li].dur) {
             val s = ui.lines[li].text; tp.textSize = 19f * u; val tw = tp.measureText(s)
-            val by = if (cine) H * .91f - 14 * u - 70 * u * st.bar else H - 92 * u - 104 * u * st.bar
+            val by = if (cine) H * .91f - 14 * u - 70 * u * bar else H - 92 * u - 104 * u * bar
             box(c, W / 2 - tw / 2 - 16 * u, by - 30 * u, W / 2 + tw / 2 + 16 * u, by + 10 * u, 0xB0000000.toInt())
             text(c, s, W / 2, by - 3 * u, 19f, Color.WHITE, Paint.Align.CENTER, false)
         }

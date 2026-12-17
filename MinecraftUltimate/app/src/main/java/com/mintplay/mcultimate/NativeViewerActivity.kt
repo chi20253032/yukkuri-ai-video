@@ -34,7 +34,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
     private var traceMode = false
     private var snapMode = false
     private var audio: NativeAudio? = null
-    private var hud: HudView? = null; private var ctl: PlayerControls? = null; private val pset by lazy { PlayerSettings(this) }; private var narr: Narrator? = null; private var ui: EpisodeUi? = null
+    private var hud: HudView? = null; private var info: InfoView? = null; private var ctl: PlayerControls? = null; private val pset by lazy { PlayerSettings(this) }; private var narr: Narrator? = null; private var ui: EpisodeUi? = null
     val hs = HudState()
     @Volatile var playing = true
     @Volatile var seekReq = -1.0
@@ -55,7 +55,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
     override fun settingsChanged() {
         audio?.musicOn = pset.music; audio?.sfxOn = pset.sfx; narr?.enabled = pset.voice; narr?.rate = pset.speed
         if (!pset.voice) narr?.stop()
-        hud?.capOn = pset.caps; hud?.objsOn = pset.objs
+        hud?.capOn = pset.caps; hud?.objsOn = pset.objs; info?.capOn = pset.caps; info?.objsOn = pset.objs
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
@@ -90,8 +90,9 @@ class NativeViewerActivity : Activity(), PlayerHost {
             val ep = Catalog.all.firstOrNull { it.id == part }
             val pc = PlayerControls(this, u, hs, pset, if (ep != null) "${ep.chip}  ${ep.title}" else part, this); ctl = pc
             if (resumeAt > 0) { setPlay(false); pc.prompt = PlayerControls.Prompt.RESUME; pc.resumeT = resumeAt }
+            val iv = InfoView(this, u, hs, if (ep != null) "${ep.chip}  ${ep.title}" else part); info = iv
+            val root = PlayerLayout(this, listOf(view, hv), iv, pc, hv)
             settingsChanged()
-            val root = android.widget.FrameLayout(this); root.addView(view); root.addView(hv); root.addView(pc)
             window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
             if (android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
             setContentView(root)
