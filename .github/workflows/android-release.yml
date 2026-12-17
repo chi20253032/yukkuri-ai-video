@@ -19,15 +19,17 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - run: echo "VER=2.0.$(( ${{ github.run_number }} - 9 ))" >> $GITHUB_ENV
       - run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
-      - run: cp app/build/outputs/apk/release/app-release.apk MinecraftUltimate-v1.0.${{ github.run_number }}.apk
+        env: { RUN_NUMBER: "${{ github.run_number }}" }
+      - run: cp app/build/outputs/apk/release/app-release.apk MinecraftUltimate-v${{ env.VER }}.apk
       - uses: actions/upload-artifact@v4
         with:
           name: apk
           path: MinecraftUltimate/*.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mcultimate-v1.0.${{ github.run_number }}
-          name: MinecraftUltimate v1.0.${{ github.run_number }}
+          tag_name: mcultimate-v${{ env.VER }}
+          name: MinecraftUltimate v${{ env.VER }}
           target_commitish: ${{ github.sha }}
           files: MinecraftUltimate/*.apk

@@ -10,8 +10,8 @@ android {
         applicationId = "com.mintplay.mcultimate"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = (System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
+        versionName = "2.0." + ((System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 9) - 9)
     }
     buildTypes {
         release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
