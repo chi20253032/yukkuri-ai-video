@@ -67,7 +67,7 @@ private fun Header() {
     ) {
         Brand()
         Chip("LIBRARY", Palette.grass)
-        Text("実況ライブラリ", color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text("実況ライブラリ", color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.line))
 }
