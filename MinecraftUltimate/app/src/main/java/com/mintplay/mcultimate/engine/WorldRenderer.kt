@@ -24,8 +24,8 @@ in vec3 position; in vec2 uv; in vec3 light;
 uniform mat4 viewMatrix; uniform mat4 projectionMatrix; uniform float uTime; uniform float uSway;
 out vec2 vUv; out vec3 vL; out vec3 vW; out float vD; out float vUw;
 void main(){vUv=uv;vUw=step(1.5,light.x);vL=vec3(light.x-2.*vUw,light.y,max(light.z,0.));vec4 wp=vec4(position,1.);
-if(light.z<-.5){float ph=dot(position,vec3(.71,.37,.93));float gust=.6+.4*sin(uTime*.45+position.x*.08+position.z*.05);
-wp.xyz+=vec3(sin(uTime*1.9+ph)*.07+sin(uTime*.8+ph*.4)*.05,sin(uTime*2.3+ph*1.7)*.025,cos(uTime*1.6+ph*1.2)*.07)*gust*uSway;}
+if(light.z<-.5){float ph=dot(position,vec3(.71,.37,.93));float amt=light.z<-1.5?step(.01,fract(position.y))*2.2:1.;float gust=.6+.4*sin(uTime*.45+position.x*.08+position.z*.05);
+wp.xyz+=vec3(sin(uTime*1.9+ph)*.07+sin(uTime*.8+ph*.4)*.05,sin(uTime*2.3+ph*1.7)*.025,cos(uTime*1.6+ph*1.2)*.07)*gust*uSway*amt;}
 vW=wp.xyz;vec4 mv=viewMatrix*wp;vD=length(mv.xyz);gl_Position=projectionMatrix*mv;}"""
         /** Depth-only pass for the sun's shadow map (alpha-tested leaves and glass). */
         const val SHADOW_FS = """#version 300 es
@@ -74,7 +74,7 @@ uniform sampler2D map;uniform float uTime;uniform vec3 uSunD;uniform vec3 uAmb;u
 in vec2 vUv;in vec3 vL;in vec3 vW;in float vD;in float vUw;
 out vec4 fragColor;
 void main(){vec4 t=texture(map,vUv);if(t.a<.5)discard;vec3 tor=vec3(0.);
-for(int i=0;i<8;i++){float r=uLights[i].w;if(r>0.){float k=clamp(1.-distance(vW,uLights[i].xyz)/r,0.,1.);tor+=vec3(1.,.72,.42)*k*k*.95;}}
+for(int i=0;i<8;i++){float r=uLights[i].w;if(r>0.){float k=clamp(1.-distance(vW,uLights[i].xyz)/r,0.,1.);tor+=vec3(1.,.72,.42)*k*k*.95*(.9+.07*sin(uTime*11.+float(i)*2.1)+.05*sin(uTime*23.7+float(i)*5.3));}}
 vec3 nrm=normalize(cross(dFdx(vW),dFdy(vW)));
 float day=clamp(dot(uAmb,vec3(.333))*1.25,0.,1.);
 vec3 sunD=normalize(uSunD);float sun=max(dot(nrm,sunD),0.)*smoothstep(-.02,.25,sunD.y);
@@ -195,6 +195,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
     private val model = FloatArray(16); private val mvp = FloatArray(16); private val vp = FloatArray(16)
 
     val ents = EntityPass()
+    var weather: Weather? = null
 
     fun init() {
         ents.init()
@@ -500,6 +501,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         for (i in chunkW.indices) { val m = chunkW[i] ?: continue; if (chunkVisible(i)) m.draw() }
         glDepthMask(true); glDisable(GL_BLEND)
         ents.draw(roots, env, view, proj, true, 2, Int.MAX_VALUE)
+        weather?.draw(vp, c, uTime)
         val us = h / (2 * kotlin.math.tan(cam.fov * PI / 360))
         for (p in parts) p.draw(view, proj, us)
         if (post) postPass(w, h) else glBindFramebuffer(GL_FRAMEBUFFER, 0)

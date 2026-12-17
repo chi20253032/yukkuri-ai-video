@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.random.Random
 import kotlin.math.sqrt
+import kotlin.math.min
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -95,5 +96,8 @@ class Fx(val debris: Particles, val sparks: Particles) {
     fun blockBurst(x: Int, y: Int, z: Int, id: Int, n: Int = 14) {
         val c = Models.PCOL.getOrNull(id) ?: doubleArrayOf(.5, .5, .5)
         burst(x + .5, y + .5, z + .5, c, n, 3.0, .16, .7, -16.0)
+        // soft dust puff around the broken block (visual only)
+        val d = doubleArrayOf(min(1.0, c[0] * .6 + .35), min(1.0, c[1] * .6 + .35), min(1.0, c[2] * .6 + .35))
+        burst(x + .5, y + .5, z + .5, d, maxOf(3, n / 3), 1.1, .34, .55, -1.5)
     }
 }

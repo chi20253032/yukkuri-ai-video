@@ -25,6 +25,28 @@ class Mesher(private val w: World, private val atlasRows: Int) {
         fun data() = if (n == 0) null else MeshData(v, n, ix, ni)
     }
 
+    /** Decorative grass and flowers on open grass tops (render only; emit -2 = sways at the top). */
+    private fun plant(o: Buf, x: Int, y: Int, z: Int) {
+        var h = x * 374761393 + z * 668265263; h = (h xor (h ushr 13)) * 1274126177; val r = ((h xor (h ushr 16)) and 0xffff) / 65535.0
+        val tile = when { r < .16 -> 84; r < .175 -> 85; r < .19 -> 86; r < .197 -> 87; else -> return }
+        val tx = tile and 7; val ty = tile shr 3
+        val u0 = tx / 8.0 + .002; val u1 = (tx + 1) / 8.0 - .002; val v0 = 1 - (ty + 1) / ATR + .002; val v1 = 1 - ty / ATR - .002
+        val sky = w.skyAt(x, y, z); val hgt = if (tile == 84) .55 + r * 1.6 else .75
+        val j = (r * 977 % 1) * .3 - .15
+        val cx = x + .5 + j; val cz = z + .5 - j
+        for (diag in 0..1) {
+            val dx = if (diag == 0) .42 else .42; val dz = if (diag == 0) .42 else -.42
+            for (side in 0..1) {
+                val n0 = o.n
+                o.vert(cx - dx, y.toDouble(), cz - dz, u0, v0, .9, sky, -2.0)
+                o.vert(cx + dx, y.toDouble(), cz + dz, u1, v0, .9, sky, -2.0)
+                o.vert(cx + dx, y + hgt, cz + dz, u1, v1, .9, sky, -2.0)
+                o.vert(cx - dx, y + hgt, cz - dz, u0, v1, .9, sky, -2.0)
+                if (side == 0) { o.tri(n0, n0 + 1, n0 + 2); o.tri(n0, n0 + 2, n0 + 3) } else { o.tri(n0, n0 + 2, n0 + 1); o.tri(n0, n0 + 3, n0 + 2) }
+            }
+        }
+    }
+
     private fun underWater(x: Int, y: Int, z: Int): Boolean {
         for (k in 1..10) { if (y + k >= w.H) return false; val b = w.id(x, y + k, z); if (b == B.WATER) return true; if (b != 0 && B.TRANSP[b] == 0) return false }
         return false
@@ -97,6 +119,7 @@ class Mesher(private val w: World, private val atlasRows: Int) {
                 }
                 continue
             }
+            if (id == B.GRASS && w.DIM == 0 && y + 1 < w.H && w.id(x, y + 1, z) == 0) plant(o, x, y + 1, z)
             for (f in 0 until 6) {
                 val d = FD[f]; val nb = w.getB(x + d[0], y + d[1], z + d[2])
                 if (B.TRANSP[nb] == 0 || nb == id) continue

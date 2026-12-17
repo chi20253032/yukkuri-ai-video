@@ -119,6 +119,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
         var done = false; var frameN = 0
         var fpsFrames = 0; var fpsT0 = 0L; var slowSecs = 0
+        var wx: Weather? = null; var lastStrike = -1.0
         var sim: com.mintplay.mcultimate.engine.Sim? = null
         var fx: Fx? = null; var acc = 0.0; var last = 0L; var moodKey = ""
 
@@ -132,6 +133,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
             env.tkeys = Array(tk.length()) { i -> tk.getJSONArray(i).let { doubleArrayOf(it.getDouble(0), it.getDouble(1)) } }
             endT = meta.getDouble("end")
             wr = WorldRenderer(assets, world, env); wr.init()
+            wx = Weather(pn).also { it.init() }; wr.weather = wx
             wr.pixelRatio = minOf(resources.displayMetrics.density.toDouble(), 1.75)
             if (!bake && pn <= 5) {
                 for (d in 1..3) if (assets.list("native")!!.contains("$part.d$d.muw")) assets.open("native/$part.d$d.muw").use { world.loadDim(d, it) }
@@ -205,6 +207,9 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 L[0] = b.x.toFloat(); L[1] = (b.y + 1.6).toFloat(); L[2] = b.z.toFloat(); L[3] = tr2.toFloat()
                 wr.ents.torchPos.set(b.x, b.y + 1.6, b.z); wr.ents.torchDist = maxOf(tr2, 1.0); wr.ents.torchI = if (tr2 > 6) 1.3 else .3
                 env.apply(sm.simT, sm.world.DIM, sm.renderPos.y, 0.0, sk)
+                wx?.let { w -> w.update(sm.simT, if (sm.world.DIM == 0) sk else 0.0); w.tint(env); hs.flash = w.flash
+                    if (w.strikeAt >= 0 && w.strikeAt != lastStrike) { lastStrike = w.strikeAt
+                        if (playing && !hs.seeking) runOnUiThread { view.postDelayed({ if (playing) audio?.sfx("boom", null) }, 450) } } }
                 val rp = sm.renderPos
                 val ls = sm.lamps.sortedBy { (it.x - rp.x) * (it.x - rp.x) + (it.y - rp.y) * (it.y - rp.y) + (it.z - rp.z) * (it.z - rp.z) }
                 for (j in 0 until 7) { val o = (j + 1) * 4
