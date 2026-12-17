@@ -3,6 +3,7 @@
 TAG=$1
 APK=MinecraftUltimate/app/build/outputs/apk/release/app-release.apk
 PKG=com.mintplay.mcultimate
+pip install -q pillow >/dev/null 2>&1 || python3 -m pip install -q --user pillow >/dev/null 2>&1
 mkdir -p shots/all
 adb install -r -g "$APK"
 adb shell settings put secure immersive_mode_confirmations confirmed
