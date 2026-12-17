@@ -23,8 +23,9 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
     private val ids = HashMap<String, Int>()
     private val pcm = java.util.concurrent.ConcurrentHashMap<String, ShortArray>()
     @Volatile private var released = false
+    private var decodeQueue: java.util.concurrent.LinkedBlockingDeque<String>? = null
     /** Mood asked for before its music finished decoding: started as soon as it is ready. */
-    private var pending: Pair<String, Double>? = null; private var pendingAt = 0L
+    @Volatile private var pending: Pair<String, Double>? = null; private var pendingAt = 0L
     private var sr = 32000
     private val main = Handler(Looper.getMainLooper())
     private class Voice(val track: AudioTrack, var gain: Float, var target: Float)
@@ -38,16 +39,20 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
         for (f in files) if (f.startsWith("sfx_") && f.endsWith(".ogg")) ctx.assets.openFd("native/audio/$f").use { ids[f.removePrefix("sfx_").removeSuffix(".ogg")] = pool.load(it, 1) }
         // Music: decode off the UI thread; a part's own track wins over the shared one.
         val music = files.filter { it.endsWith(".ogg") && (it.startsWith("bgm_") || it.startsWith(prefix + "bgm_")) }.sortedBy { if (it.startsWith(prefix)) 0 else 1 }
+        val queue = java.util.concurrent.LinkedBlockingDeque<String>(music)
+        decodeQueue = queue
         Thread {
-            for (f in music) {
-                if (released) break
+            while (!released) {
+                // a mood the player is waiting for jumps the queue
+                val want = pending?.first?.let { k -> music.firstOrNull { it.removePrefix(prefix).removePrefix("bgm_").removeSuffix(".ogg") == k } }
+                val f = if (want != null && queue.remove(want)) want else queue.pollFirst() ?: break
                 val key = f.removePrefix(prefix).removePrefix("bgm_").removeSuffix(".ogg")
                 if (pcm.containsKey(key)) continue
                 val d = AudioDecode.decode(ctx, "native/audio", f.removeSuffix(".ogg")) ?: continue
                 sr = d.rate; pcm[key] = d.data
                 main.post { val p = pending; if (p != null && p.first == key && !released) { pending = null; curMood = ""; bgm(key, p.second + (System.currentTimeMillis() - pendingAt) / 1000.0, true) } }
             }
-        }.apply { priority = Thread.MIN_PRIORITY }.start()
+        }.apply { priority = Thread.NORM_PRIORITY - 1 }.start()
         main.post(object : Runnable { override fun run() { fade(); main.postDelayed(this, 50) } })
     }
 
