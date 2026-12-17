@@ -2,6 +2,7 @@ package com.mintplay.mcultimate.engine
 
 import android.opengl.GLES30.*
 import java.nio.ByteBuffer
+import kotlin.math.exp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -31,7 +32,7 @@ class Ent {
     val mats = ArrayList<Mat>(); val root = Obj()
     lateinit var legL: Obj; lateinit var legR: Obj; lateinit var body: Obj; lateinit var armL: Obj; lateinit var armR: Obj
     lateinit var head: Obj; lateinit var hand: Obj
-    var hair: List<Obj> = emptyList(); var legs: List<Obj> = emptyList(); var phase = 0.0
+    var hair: List<Obj> = emptyList(); var legs: List<Obj> = emptyList(); var phase = 0.0; var amp = 0.0
     var shadow: Obj? = null; var heldKey: String? = null
     val wings = ArrayList<Pair<Obj, Int>>()
 }
@@ -71,19 +72,24 @@ object Models {
     /** animHumanoid(ent,dt,moving,spd,mode) */
     fun animHumanoid(e: Ent, dt: Double, moving: Boolean, spd: Double, mode: String?, simClock: Double) {
         if (moving) e.phase += dt * (2.6 + spd * 1.1)
-        val sw = if (moving) sin(e.phase) * min(.9, .35 + spd * .12) else 0.0
+        // smooth start/stop of the walk cycle and ease limbs toward their pose
+        val k = 1 - exp(-dt * 12)
+        e.amp += ((if (moving) min(.9, .35 + spd * .12) else 0.0) - e.amp) * k
+        val sw = sin(e.phase) * e.amp
         e.legL.rot.x = sw; e.legR.rot.x = -sw
+        val ka = 1 - exp(-dt * 16)
+        fun ease(o: Obj, t: Double) { o.rot.x += (t - o.rot.x) * ka }
         if (mode == "zombie") {
-            e.armL.rot.x = -1.45 + sin(e.phase * .7) * .08; e.armR.rot.x = -1.45 - sin(e.phase * .7) * .08
+            ease(e.armL, -1.45 + sin(e.phase * .7) * .08); ease(e.armR, -1.45 - sin(e.phase * .7) * .08)
         } else {
-            e.armL.rot.x = -sw * .9
-            e.armR.rot.x = when (mode) {
+            val tr = when (mode) {
                 "work" -> -1.05 + sin(simClock * 15) * .75
                 "aim" -> -1.45
                 "swing" -> -1.6 + sin(simClock * 18) * .6
-                else -> if (moving) sw * .9 else -.2
+                else -> sw * .9 - .2 * (1 - e.amp / .9)
             }
-            if (mode == "aim") e.armL.rot.x = -1.4
+            if (mode == "work" || mode == "swing") e.armR.rot.x = tr else ease(e.armR, tr)
+            ease(e.armL, if (mode == "aim") -1.4 else -sw * .9)
         }
     }
 
