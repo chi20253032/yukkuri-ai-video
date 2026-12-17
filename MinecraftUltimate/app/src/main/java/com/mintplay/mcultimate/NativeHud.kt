@@ -15,7 +15,7 @@ class HudState {
     @Volatile var t = 0.0; @Volatile var hp = 20.0; @Volatile var heldSlot = 0; @Volatile var tier = 0
     @Volatile var counts = IntArray(9); @Volatile var labels = Array(9) { "" }; @Volatile var tiers = IntArray(9); @Volatile var mined = 0; @Volatile var placed = 0; @Volatile var kills = 0; @Volatile var diamonds = 0
     @Volatile var bossFrac = -1.0; @Volatile var bossName = ""; @Volatile var fps = false; @Volatile var hurt = 0.0; @Volatile var day = 1.0
-    @Volatile var bar = 0f; @Volatile var ended = false; @Volatile var playing = true; @Volatile var seeking = false; @Volatile var bx = 0; @Volatile var by = 0; @Volatile var bz = 0
+    @Volatile var fpsNow = 0.0; @Volatile var showFps = false; @Volatile var autoLow = false; @Volatile var bar = 0f; @Volatile var ended = false; @Volatile var playing = true; @Volatile var seeking = false; @Volatile var bx = 0; @Volatile var by = 0; @Volatile var bz = 0
 }
 
 class EpisodeUi(json: JSONObject) {
@@ -159,6 +159,11 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
             val by = if (cine) H * .91f - 14 * u - 70 * u * bar else H - 92 * u - 104 * u * bar
             box(c, W / 2 - tw / 2 - 16 * u, by - 30 * u, W / 2 + tw / 2 + 16 * u, by + 10 * u, 0xB0000000.toInt())
             text(c, s, W / 2, by - 3 * u, 19f, Color.WHITE, Paint.Align.CENTER, false)
+        }
+        if (st.showFps) {
+            val f = st.fpsNow; val col = if (f >= 50) 0xFF8CF08C.toInt() else if (f >= 28) 0xFFFFD54F.toInt() else 0xFFFF6E6E.toInt()
+            box(c, W / 2 - 52 * u, 6 * u, W / 2 + 52 * u, 26 * u, 0x99000000.toInt(), 4f)
+            text(c, "%.0f FPS%s".format(f, if (st.autoLow) " 軽量" else ""), W / 2, 21 * u, 12f, col, Paint.Align.CENTER, false)
         }
         // hurt flash / fades
         if (st.hurt > 0.01) { p.color = Color.argb((st.hurt * .8 * 120).toInt(), 255, 0, 0); c.drawRect(0f, 0f, W, H, p) }

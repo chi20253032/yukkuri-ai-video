@@ -17,8 +17,9 @@ class PlayerSettings(ctx: Context) {
     var caps = sp.getBoolean("caps", true); var objs = sp.getBoolean("objs", true); var speed = sp.getFloat("speed", 1f).toDouble()
     /** 0 high, 1 standard, 2 battery saver. */
     var quality = sp.getInt("quality", 1)
+    var showFps = sp.getBoolean("fps", false)
     fun save() = sp.edit().putBoolean("music", music).putBoolean("sfx", sfx).putBoolean("voice", voice).putBoolean("caps", caps)
-        .putBoolean("objs", objs).putFloat("speed", speed.toFloat()).putInt("quality", quality).apply()
+        .putBoolean("objs", objs).putFloat("speed", speed.toFloat()).putInt("quality", quality).putBoolean("fps", showFps).apply()
     companion object { val SPEEDS = doubleArrayOf(.5, .75, 1.0, 1.25, 1.5, 2.0); val QUALITY = arrayOf("高画質", "標準", "省電力"); val SCALE = floatArrayOf(1f, .85f, .6f) }
 }
 
@@ -180,7 +181,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
         text(c, "設定", r.left + 20 * u, 36 * u, 16f, Color.WHITE)
         button(c, "pclose", 10, RectF(r.right - 52 * u, 10 * u, r.right - 12 * u, 50 * u), Ic.CLOSE, 1f) { panel = Panel.NONE; focus = "set" }
         val rows = listOf<Triple<String, String, Boolean?>>(Triple("BGM", "", set.music), Triple("効果音", "", set.sfx), Triple("ナレーション", "", set.voice),
-            Triple("字幕", "", set.caps), Triple("目標リスト", "", set.objs), Triple("再生速度", fmtSpeed(set.speed), null), Triple("画質", PlayerSettings.QUALITY[set.quality], null))
+            Triple("字幕", "", set.caps), Triple("目標リスト", "", set.objs), Triple("再生速度", fmtSpeed(set.speed), null), Triple("画質", PlayerSettings.QUALITY[set.quality], null), Triple("FPS表示", "", set.showFps))
         val top = 66 * u; val rh = min(54 * u, (height - top - 10 * u) / rows.size)
         for ((i, row) in rows.withIndex()) {
             val rr = RectF(r.left + 10 * u, top + i * rh, r.right - 10 * u, top + (i + 1) * rh - 6 * u); val f = focus == "s$i"
@@ -205,6 +206,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             0 -> set.music = !set.music; 1 -> set.sfx = !set.sfx; 2 -> set.voice = !set.voice; 3 -> set.caps = !set.caps; 4 -> set.objs = !set.objs
             5 -> { val sp = PlayerSettings.SPEEDS; var k = sp.indexOfFirst { abs(it - set.speed) < 1e-6 }.let { if (it < 0) 2 else it }
                 val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; k = (k + d + sp.size) % sp.size; set.speed = sp[k] }
+            7 -> set.showFps = !set.showFps
             6 -> { val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; set.quality = (set.quality + d + 3) % 3 }
         }
         set.save(); host.settingsChanged()
