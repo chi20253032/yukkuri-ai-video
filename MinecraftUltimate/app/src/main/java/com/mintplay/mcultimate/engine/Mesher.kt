@@ -25,6 +25,11 @@ class Mesher(private val w: World, private val atlasRows: Int) {
         fun data() = if (n == 0) null else MeshData(v, n, ix, ni)
     }
 
+    private fun underWater(x: Int, y: Int, z: Int): Boolean {
+        for (k in 1..10) { if (y + k >= w.H) return false; val b = w.id(x, y + k, z); if (b == B.WATER) return true; if (b != 0 && B.TRANSP[b] == 0) return false }
+        return false
+    }
+
     private fun occ(x: Int, y: Int, z: Int): Int { val b = w.getB(x, y, z); return if (b != 0 && b != B.WATER) 1 else 0 }
 
     private fun addFace(o: Buf, x: Int, y: Int, z: Int, f: Int, id: Int) {
@@ -39,6 +44,8 @@ class Mesher(private val w: World, private val atlasRows: Int) {
         // Leaves carry emit = -1: the block shader reads it as "sways in the wind" (no light).
         val emit = if (id == B.LEAVES) -1.0 else B.EMIT[id]
         val order = if (s > 0) ORD_P else ORD_N; val n0 = o.n
+        // Under water (water somewhere above within 10 blocks): +2 on the light channel tells the shader to draw caustics.
+        val uw = if (underWater(x, y, z)) 2.0 else 0.0
         val base = intArrayOf(x, y, z); val ao = IntArray(4); val pos = IntArray(3)
         for (k in 0 until 4) {
             val i = order[k][0]; val j = order[k][1]
@@ -50,7 +57,7 @@ class Mesher(private val w: World, private val atlasRows: Int) {
             val av = if (s1 != 0 && s2 != 0) 0 else 3 - (s1 + s2 + cr); ao[k] = av
             val uu: Int; val vv: Int
             if (a == 0) { uu = j; vv = i } else { uu = i; vv = j }
-            o.vert(pos[0].toDouble(), pos[1].toDouble(), pos[2].toDouble(), if (uu != 0) u1 else u0, if (vv != 0) v1 else v0, shade * AOF[av], sky, emit)
+            o.vert(pos[0].toDouble(), pos[1].toDouble(), pos[2].toDouble(), if (uu != 0) u1 else u0, if (vv != 0) v1 else v0, shade * AOF[av] + uw, sky, emit)
         }
         if (ao[0] + ao[2] > ao[1] + ao[3]) { o.tri(n0, n0+1, n0+2); o.tri(n0, n0+2, n0+3) } else { o.tri(n0+1, n0+2, n0+3); o.tri(n0+1, n0+3, n0) }
     }

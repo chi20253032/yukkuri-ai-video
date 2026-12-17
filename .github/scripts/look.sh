@@ -11,9 +11,9 @@ shot() { adb exec-out screencap -p > shots/look/$1.png; echo "::group::SHOT_${TA
 from PIL import Image;import io,base64
 i=Image.open('shots/look/$1.png').convert('RGB');i.thumbnail((1280,1280));o=io.BytesIO();i.save(o,'JPEG',quality=85);print(base64.b64encode(o.getvalue()).decode())"; echo "::endgroup::"; }
 play() { adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.NativeViewerActivity --es part $1 --ef seek $2 >/dev/null; sleep 45; shot $3; }
-play p1 140 p1_trees
-play p1 300 p1_house
-play p2 600 p2_nether
-play p4 1800 p4_day
-play p5 400 p5_sea
+play p1 140 p1_clouds
+play p1 715 p1_sunset
+play p1 755 p1_dusk
+play p5 200 p5_water
+play p5 400 p5_monument
 adb logcat -d | grep -E "FATAL EXCEPTION|shader|link:" -A12 | head -60

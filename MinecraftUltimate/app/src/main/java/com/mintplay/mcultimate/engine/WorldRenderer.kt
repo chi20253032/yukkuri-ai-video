@@ -22,17 +22,31 @@ class WorldRenderer(private val am: AssetManager, val world: World, val env: Env
 precision highp float;
 in vec3 position; in vec2 uv; in vec3 light;
 uniform mat4 viewMatrix; uniform mat4 projectionMatrix; uniform float uTime; uniform float uSway;
-out vec2 vUv; out vec3 vL; out vec3 vW; out float vD;
-void main(){vUv=uv;vL=vec3(light.xy,max(light.z,0.));vec4 wp=vec4(position,1.);
+out vec2 vUv; out vec3 vL; out vec3 vW; out float vD; out float vUw;
+void main(){vUv=uv;vUw=step(1.5,light.x);vL=vec3(light.x-2.*vUw,light.y,max(light.z,0.));vec4 wp=vec4(position,1.);
 if(light.z<-.5){float ph=dot(position,vec3(.71,.37,.93));float gust=.6+.4*sin(uTime*.45+position.x*.08+position.z*.05);
 wp.xyz+=vec3(sin(uTime*1.9+ph)*.07+sin(uTime*.8+ph*.4)*.05,sin(uTime*2.3+ph*1.7)*.025,cos(uTime*1.6+ph*1.2)*.07)*gust*uSway;}
 vW=wp.xyz;vec4 mv=viewMatrix*wp;vD=length(mv.xyz);gl_Position=projectionMatrix*mv;}"""
         /** Depth-only pass for the sun's shadow map (alpha-tested leaves and glass). */
         const val SHADOW_FS = """#version 300 es
 precision highp float;
-uniform sampler2D map; in vec2 vUv; in vec3 vL; in vec3 vW; in float vD; out vec4 fragColor;
+uniform sampler2D map; in vec2 vUv; in vec3 vL; in vec3 vW; in float vD; in float vUw; out vec4 fragColor;
 void main(){if(texture(map,vUv).a<.5)discard;fragColor=vec4(1.);}"""
 
+        const val CLOUD_VS = """#version 300 es
+precision highp float;
+in vec3 position; uniform mat4 mvp; uniform mat4 model; out vec3 vW;
+void main(){vW=(model*vec4(position,1.)).xyz;gl_Position=mvp*vec4(position,1.);}"""
+        /** Shaded cloud puffs: bright tops, darker bellies, warm undersides at sunset, fading into the sky with distance. */
+        const val CLOUD_FS = """#version 300 es
+precision highp float;
+uniform vec3 diffuse; uniform float opacity; uniform vec3 uSunDir; uniform vec3 uCam; uniform vec3 uFogC; uniform float uDay; in vec3 vW; out vec4 fragColor;
+void main(){vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));vec3 sd=normalize(uSunDir);
+float sh=n.y>.5?1.:(n.y<-.5?.66:.84);sh+=.12*max(dot(n,sd),0.)*uDay;
+vec3 c=diffuse*sh;float low=smoothstep(.5,0.,sd.y)*smoothstep(-.22,.02,sd.y);
+c=mix(c,c*vec3(1.25,.72,.55)+vec3(.12,.03,0.),low*(n.y<-.5?1.:.55));
+float d=length(vW-uCam);c=mix(c,uFogC,smoothstep(140.,320.,d)*.55);
+fragColor=vec4(c,opacity);}"""
         const val FULL_VS = """#version 300 es
 precision highp float;
 in vec2 p; out vec2 uv; void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}"""
@@ -57,7 +71,7 @@ void main(){vec3 c=texture(scene,uv).rgb;vec3 b=texture(bloom,uv).rgb;c=c+b*stre
         const val BLOCK_FS = """#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D map;uniform float uTime;uniform vec3 uSunD;uniform vec3 uAmb;uniform vec3 uFogC;uniform vec2 uFogR;uniform vec4 uLights[8];uniform float uAlpha;uniform float uMin;uniform vec3 uCam;uniform vec3 uSkyT;uniform vec3 uSkyB;uniform float uHQ;uniform highp sampler2DShadow uShadow;uniform mat4 uShadowM;uniform float uShOn;uniform float uShTexel;
-in vec2 vUv;in vec3 vL;in vec3 vW;in float vD;
+in vec2 vUv;in vec3 vL;in vec3 vW;in float vD;in float vUw;
 out vec4 fragColor;
 void main(){vec4 t=texture(map,vUv);if(t.a<.5)discard;vec3 tor=vec3(0.);
 for(int i=0;i<8;i++){float r=uLights[i].w;if(r>0.){float k=clamp(1.-distance(vW,uLights[i].xyz)/r,0.,1.);tor+=vec3(1.,.72,.42)*k*k*.95;}}
@@ -73,9 +87,14 @@ float side=.70+.30*abs(nrm.y)+.05*nrm.z;
 vec3 sky=uAmb*vL.y*(side+.62*sun*day);
 vec3 lit=(sky+tor+vec3(uMin))*(.28+.72*vL.x*vL.x)+vec3(vL.z)*1.15;
 lit=mix(lit,lit*vec3(.86,.92,1.08),(1.-vL.x)*.5*day);
-lit*=mix(vec3(1.),vec3(1.06,1.0,.92),sun*day*vL.y);
+float low=smoothstep(.5,.0,sunD.y)*smoothstep(-.15,.03,sunD.y);
+lit*=mix(vec3(1.),mix(vec3(1.06,1.0,.92),vec3(1.4,.8,.5),low),sun*day*vL.y);
+lit=mix(lit,lit*vec3(.92,.88,1.08),low*(1.-sun)*.5*vL.y);
 float gr=fract(sin(dot(floor(vW-nrm*.01),vec3(12.9898,78.233,37.719)))*43758.5453);
 vec3 col=t.rgb*lit*(.955+.09*gr);
+if(vUw>.5){vec2 q=vW.xz*1.15+vW.y*.2;float c1=sin(q.x*1.7+uTime*1.2+sin(q.y*1.3+uTime*.8)*1.6);float c2=sin(q.y*1.9-uTime*1.0+sin(q.x*1.1-uTime*.6)*1.6);
+float ca=pow(1.-abs(c1+c2)*.5,7.);float up=max(nrm.y,0.)*.8+.35;
+col=col*vec3(.78,.93,1.02)+t.rgb*vec3(.45,.75,.8)*ca*up*(.25+.75*day)*(.4+.6*vL.y)*1.3;}
 if(uAlpha<.99){float w=sin(vW.x*1.7+uTime*1.3)*sin(vW.z*1.3-uTime*1.1);col+=vec3(.08,.12,.16)*smoothstep(.55,1.,w)*day;col=mix(col,col*vec3(.75,.9,1.1),.25);
 if(uHQ>.5&&nrm.y>.5){vec3 V=normalize(uCam-vW);
 vec2 q=vW.xz;vec3 n2=normalize(vec3(.07*sin(q.x*2.3+uTime*1.7)+.05*sin(q.y*3.1-uTime*1.3+q.x),1.,.07*cos(q.y*2.1+uTime*1.5)+.05*sin(q.x*2.9+uTime*1.1)));
@@ -85,7 +104,8 @@ float g=pow(max(dot(R,sunD),0.),140.)*smoothstep(-.02,.2,sunD.y)*vL.y;col+=vec3(
 float l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,1.12);
 col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14)*1.08;
 float fz=smoothstep(uFogR.x,uFogR.y,vD);fz=fz*fz*(3.-2.*fz);
-col=mix(col,uFogC,fz);float a=uAlpha;
+vec3 fogc=uFogC;if(low>0.){float tow=pow(max(dot(normalize(vW-uCam),sunD),0.),2.);fogc=mix(fogc,fogc*vec3(1.25,.82,.62)+vec3(.1,.03,0.),low*tow);}
+col=mix(col,fogc,fz);float a=uAlpha;
 if(uAlpha<.99&&uHQ>.5){vec3 V=normalize(uCam-vW);a=mix(uAlpha,.9,pow(1.-abs(dot(V,nrm)),3.)*.8);}
 fragColor=vec4(col,a);}"""
 
@@ -98,6 +118,9 @@ precision highp float;
 in vec3 vD;uniform vec3 uTop;uniform vec3 uBot;uniform vec3 uSunDir;uniform float uGlow; out vec4 fragColor;
 void main(){vec3 d=normalize(vD);float h=clamp(d.y,0.,1.);vec3 c=mix(uBot,uTop,pow(h,.5));float s=max(dot(d,normalize(uSunDir)),0.);
 c+=vec3(1.,.55,.25)*pow(s,8.)*uGlow*.5;c+=vec3(1.,.8,.55)*pow(s,70.)*uGlow;c=mix(c,uBot*1.06,exp(-abs(d.y)*14.)*.35);
+vec3 sd=normalize(uSunDir);float low=smoothstep(.5,0.,sd.y)*smoothstep(-.22,.02,sd.y);
+if(low>0.){float hb=exp(-max(d.y+.02,0.)*4.5);float az=pow(max(dot(normalize(d.xz+1e-4),normalize(sd.xz+1e-4)),0.)*.5+.5,3.);
+c=mix(c,mix(vec3(.98,.42,.24),vec3(1.,.72,.35),az),low*hb*(.35+.65*az)*.8);c=mix(c,c*vec3(1.08,.78,1.12),low*(1.-hb)*.45);}
 c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;fragColor=vec4(c,1.);}"""
 
         /** three.js SpriteMaterial (r128) without rotation, center (.5,.5). */
@@ -138,6 +161,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
     var hq = true
     /** Sun shadow map size (0 = off) and bloom on/off; set from the quality setting. */
     var shadowSize = 1024; var bloom = true
+    private var cloudP = 0; private val puffs = ArrayList<FloatArray>()
     private var shadowP = 0; private var brightP = 0; private var blurP = 0; private var compP = 0
     private var shFbo = 0; private var shTex = 0; private var shCur = 0
     private val lView = FloatArray(16); private val lProj = FloatArray(16); private val lVp = FloatArray(16); private val shM = FloatArray(16)
@@ -180,6 +204,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         spriteP = Gl.program(SPRITE_VS, SPRITE_FS, "position", "uv")
         basicP = Gl.program(BASIC_VS, BASIC_FS, "position")
         pointsP = Gl.program(POINTS_VS, BASIC_FS, "position")
+        cloudP = Gl.program(CLOUD_VS, CLOUD_FS, "position")
         shadowP = Gl.program(BLOCK_VS, SHADOW_FS, "position", "uv", "light")
         brightP = Gl.program(FULL_VS, BRIGHT_FS, "p"); blurP = Gl.program(FULL_VS, BLUR_FS, "p"); compP = Gl.program(FULL_VS, COMP_FS, "p")
         full = GlMesh(floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f), 4, 2, intArrayOf(2), intArrayOf(0, 1, 2, 0, 2, 3), 6)
@@ -204,6 +229,17 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
             val sx = 10 + r.next() * 16; val sy = 2.2; val sz = 8 + r.next() * 12
             val x = r.next() * (world.W + 100) - 50; val z = r.next() * world.D * 1.2 - 10; val y = 72 + r.next() * 5
             clouds.add(Cloud(sx, sy, sz, x, y, z))
+        }
+        // extra puffs per cloud (own seed so the original cloud layout stays identical)
+        val pr = Mulberry(77)
+        for (cl in clouds) {
+            val a = ArrayList<Float>()
+            repeat(2 + (pr.next() * 3).toInt()) {
+                val fx = (pr.next() - .5) * cl.sx * .8; val fz = (pr.next() - .5) * cl.sz * .8
+                val sx = cl.sx * (.35 + pr.next() * .35); val sz = cl.sz * (.35 + pr.next() * .35); val sy = cl.sy * (1.2 + pr.next() * 1.3)
+                a.addAll(listOf(fx.toFloat(), (sy / 2 - cl.sy / 2 + .01).toFloat(), fz.toFloat(), sx.toFloat(), sy.toFloat(), sz.toFloat()))
+            }
+            puffs.add(a.toFloatArray())
         }
     }
 
@@ -433,8 +469,9 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
             glDepthMask(true)
         }
         if (env.cloudsVisible) {
-            glUseProgram(basicP); glEnable(GL_CULL_FACE); glCullFace(GL_BACK); glDepthMask(true)
-            u3(basicP, "diffuse", env.cloudColor); u1(basicP, "opacity", .8)
+            glUseProgram(cloudP); glEnable(GL_CULL_FACE); glCullFace(GL_BACK); glDepthMask(true)
+            u3(cloudP, "diffuse", env.cloudColor); u1(cloudP, "opacity", .88); u3(cloudP, "uSunDir", env.sunDir); u3(cloudP, "uCam", c); u3(cloudP, "uFogC", env.fogC)
+            u1(cloudP, "uDay", kotlin.math.min(1.0, (env.amb.x + env.amb.y + env.amb.z) / 3 * 1.25))
             val ord = clouds.indices.map { i ->
                 val cl = clouds[i]; val x = ((cl.x + t * 1.3 + 50) % (world.W + 100)) - 50
                 val p = floatArrayOf(x.toFloat(), cl.y.toFloat(), cl.z.toFloat(), 1f); val q = FloatArray(4)
@@ -445,8 +482,15 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
                 val cl = clouds[i]
                 Matrix.setIdentityM(model, 0); Matrix.translateM(model, 0, x.toFloat(), cl.y.toFloat(), cl.z.toFloat())
                 Matrix.scaleM(model, 0, cl.sx.toFloat(), cl.sy.toFloat(), cl.sz.toFloat())
-                Matrix.multiplyMM(mvp, 0, vp, 0, model, 0); m4(basicP, "mvp", mvp)
+                Matrix.multiplyMM(mvp, 0, vp, 0, model, 0); m4(cloudP, "mvp", mvp); m4(cloudP, "model", model)
                 box.draw()
+                val pf = puffs[i]
+                for (k in pf.indices step 6) {
+                    Matrix.setIdentityM(model, 0); Matrix.translateM(model, 0, x.toFloat() + pf[k], cl.y.toFloat() + pf[k + 1], cl.z.toFloat() + pf[k + 2])
+                    Matrix.scaleM(model, 0, pf[k + 3], pf[k + 4], pf[k + 5])
+                    Matrix.multiplyMM(mvp, 0, vp, 0, model, 0); m4(cloudP, "mvp", mvp); m4(cloudP, "model", model)
+                    box.draw()
+                }
             }
         }
         ents.draw(roots, env, view, proj, true, Int.MIN_VALUE, 1)
