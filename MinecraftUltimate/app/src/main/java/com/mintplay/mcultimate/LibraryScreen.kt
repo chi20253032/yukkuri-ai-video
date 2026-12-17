@@ -179,7 +179,7 @@ private fun LockedRow() {
             Text("深淵の門", color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text("古代都市の奥で眠っていた、紫に光る門。パート5のあちこちに手がかりが残っています。", color = Palette.dim, fontSize = 13.sp)
             listOf("海底神殿で手に入れた「海の心」", "古代都市の宝箱の紙切れ「門は、まだ眠っている」", "脱出のとき、遠くで紫に光った門")
-                .forEach { Text("▸ $it", color = Color(0xFFC9B6EF), fontSize = 12.sp) }
+                .forEach { Row(verticalAlignment = Alignment.CenterVertically) { Pic(Ic.PLAY, 9.dp, Color(0xFFC9B6EF)); Spacer(Modifier.width(6.dp)); Text(it, color = Color(0xFFC9B6EF), fontSize = 12.sp) } }
         }
         Text("LOCKED", color = Palette.purple, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
     }

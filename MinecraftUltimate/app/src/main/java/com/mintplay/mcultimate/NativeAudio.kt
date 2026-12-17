@@ -27,7 +27,7 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
     private class Voice(val track: AudioTrack, var gain: Float, var target: Float)
     private val voices = HashMap<String, Voice>()
     private var curMood = ""
-    var enabled = true
+    var enabled = true; var musicOn = true; var sfxOn = true
     private val MUSIC = .5f; private val SFX = 1f
 
     init {
@@ -51,7 +51,7 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
             val (_, v) = it.next()
             val step = .05f / 1.6f
             v.gain = if (v.gain < v.target) minOf(v.target, v.gain + step) else maxOf(v.target, v.gain - step)
-            try { v.track.setVolume(v.gain * MUSIC * (if (enabled) 1f else 0f)) } catch (_: Exception) {}
+            try { v.track.setVolume(v.gain * MUSIC * (if (enabled && musicOn) 1f else 0f)) } catch (_: Exception) {}
             if (v.target == 0f && v.gain <= 0f) { try { v.track.stop(); v.track.release() } catch (_: Exception) {}; it.remove() }
         }
     }
@@ -80,7 +80,7 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
 
     /** Effect trigger from the simulation (already suppressed while seeking). */
     fun sfx(name: String, arg: Any?) {
-        if (!enabled) return
+        if (!enabled || !sfxOn) return
         val k = when (name) {
             "break" -> when (arg) { B.LEAVES, B.DIRT, B.GRASS, B.SAND -> "break_soft"; B.LOG, B.PLANKS -> "break_wood"; else -> "break_stone" }
             "groan", "firework" -> name + (Math.random() * 3).toInt()

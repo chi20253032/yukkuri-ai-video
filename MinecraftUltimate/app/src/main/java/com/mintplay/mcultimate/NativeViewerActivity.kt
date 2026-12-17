@@ -28,41 +28,42 @@ import kotlin.math.sin
  * Native (no WebView) world viewer. Normal launch shows the part's world with a slow orbit and the
  * day cycle. With extra "bake"=true it renders the fixed check views to PNG files and exits.
  */
-class NativeViewerActivity : Activity() {
+class NativeViewerActivity : Activity(), PlayerHost {
     private lateinit var view: GLSurfaceView
     private var seekT = 0.0
     private var traceMode = false
     private var snapMode = false
     private var audio: NativeAudio? = null
-    private var hud: HudView? = null; private var narr: Narrator? = null; private var ui: EpisodeUi? = null
+    private var hud: HudView? = null; private var ctl: PlayerControls? = null; private val pset by lazy { PlayerSettings(this) }; private var narr: Narrator? = null; private var ui: EpisodeUi? = null
     val hs = HudState()
     @Volatile var playing = true
     @Volatile var seekReq = -1.0
     private var partId = "p1"
     private val prefs by lazy { getSharedPreferences("native_resume", MODE_PRIVATE) }
 
-    fun seekTo(t: Double) { val u = ui ?: return; seekReq = t.coerceIn(0.0, u.end - 1); hs.seeking = true; narr?.stop() }
-    fun togglePlay() { playing = !playing; hs.playing = playing; if (!playing) narr?.stop() }
-    fun chapter(dir: Int) {
-        val u = ui ?: return; val t = hs.t
-        val target = if (dir > 0) u.chapters.firstOrNull { it > t + 1 } else u.chapters.lastOrNull { it < t - 3 } ?: 0.0
-        if (target != null) seekTo(target)
+    override fun seekTo(t: Double) { val u = ui ?: return; seekReq = t.coerceIn(0.0, u.end - 1); hs.seeking = true; narr?.stop() }
+    override fun togglePlay() = setPlay(!playing)
+    override fun setPlay(on: Boolean) { playing = on; hs.playing = on; if (!on) narr?.stop() }
+    override fun exitPlayer() = finish()
+    private val partNum get() = partId.removePrefix("p").toIntOrNull() ?: 1
+    override val nextLabel get() = if (partNum < 5) "次のパートへ" else "ライブラリへ"
+    override fun openNext() {
+        prefs.edit().putFloat(partId, 0f).apply()
+        if (partNum < 5) startActivity(android.content.Intent(this, NativeViewerActivity::class.java).putExtra("part", "p${partNum + 1}"))
+        finish()
+    }
+    override fun settingsChanged() {
+        audio?.musicOn = pset.music; audio?.sfxOn = pset.sfx; narr?.enabled = pset.voice; narr?.rate = pset.speed
+        if (!pset.voice) narr?.stop()
+        hud?.capOn = pset.caps; hud?.objsOn = pset.objs
     }
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
-        if (ui == null) return super.onKeyDown(keyCode, event)
-        when (keyCode) {
-            android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_SPACE,
-            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> togglePlay()
-            android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> seekTo(hs.t - 10)
-            android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seekTo(hs.t + 10)
-            android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> chapter(1)
-            android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> chapter(-1)
-            android.view.KeyEvent.KEYCODE_C -> hud?.capOn = !(hud?.capOn ?: true)
-            else -> return super.onKeyDown(keyCode, event)
-        }
-        return true
+        val c = ctl ?: return super.onKeyDown(keyCode, event)
+        return c.key(keyCode) || super.onKeyDown(keyCode, event)
     }
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { val c = ctl; if (c == null) super.onBackPressed() else c.key(android.view.KeyEvent.KEYCODE_BACK) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,17 +80,15 @@ class NativeViewerActivity : Activity() {
         val uiFile = "native/$part.ui.json"
         if (!bake && !traceMode && assets.list("native")!!.contains("$part.ui.json")) {
             val u = EpisodeUi(JSONObject(assets.open(uiFile).bufferedReader().readText())); ui = u
-            if (!intent.hasExtra("seek")) { val r = prefs.getFloat(part, 0f).toDouble(); if (r > 5 && r < u.end - 15) seekT = r }
+            var resumeAt = -1.0
+            if (!intent.hasExtra("seek")) { val r = prefs.getFloat(part, 0f).toDouble(); if (r > 5 && r < u.end - 15) { seekT = r; resumeAt = r } }
             narr = Narrator(this); audio = NativeAudio(this, part + "_")
             val hv = HudView(this, u, hs); hud = hv
-            val root = android.widget.FrameLayout(this); root.addView(view); root.addView(hv)
-            hv.setOnTouchListener { v, e ->
-                if (e.action == android.view.MotionEvent.ACTION_UP) {
-                    val x = e.x / v.width
-                    when { x < .25f -> seekTo(hs.t - 10); x > .75f -> seekTo(hs.t + 10); else -> togglePlay() }
-                }
-                true
-            }
+            val ep = Catalog.all.firstOrNull { it.id == part }
+            val pc = PlayerControls(this, u, hs, pset, if (ep != null) "${ep.chip}  ${ep.title}" else part, this); ctl = pc
+            if (resumeAt > 0) { setPlay(false); pc.prompt = PlayerControls.Prompt.RESUME; pc.resumeT = resumeAt }
+            settingsChanged()
+            val root = android.widget.FrameLayout(this); root.addView(view); root.addView(hv); root.addView(pc)
             window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
             if (android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
             setContentView(root)
@@ -158,6 +157,7 @@ class NativeViewerActivity : Activity() {
                 }
                 val now = SystemClock.uptimeMillis(); var dt = if (last == 0L) 0.0 else minOf((now - last) / 1000.0, .1); last = now
                 if (!playing) dt = 0.0
+                dt *= pset.speed
                 acc = minOf(acc + dt, .5)
                 while (acc >= STEP) { acc -= STEP; sm.simStep(STEP) }
                 if (sm.simT >= endT) { sm.simT = endT; if (playing) runOnUiThread { if (playing) togglePlay() } }

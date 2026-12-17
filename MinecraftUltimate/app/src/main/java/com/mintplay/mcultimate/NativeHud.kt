@@ -41,8 +41,9 @@ class EpisodeUi(json: JSONObject) {
 class Narrator(ctx: Context) : TextToSpeech.OnInitListener {
     private val tts = TextToSpeech(ctx, this); @Volatile private var ok = false
     var enabled = true; var lastIdx = -1
+    var rate = 1.0; set(v) { field = v; if (ok) tts.setSpeechRate((1.12 * v).toFloat().coerceIn(.5f, 2.5f)) }
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) { tts.setLanguage(Locale.JAPANESE); tts.setSpeechRate(1.12f); tts.setPitch(1.2f); ok = true }
+        if (status == TextToSpeech.SUCCESS) { tts.setLanguage(Locale.JAPANESE); tts.setSpeechRate((1.12 * rate).toFloat().coerceIn(.5f, 2.5f)); tts.setPitch(1.2f); ok = true }
     }
     fun update(ui: EpisodeUi, t: Double, playing: Boolean) {
         val li = ui.lineAt(t)
@@ -61,7 +62,7 @@ class Narrator(ctx: Context) : TextToSpeech.OnInitListener {
 class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
     private val dp = ctx.resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
-    var capOn = true
+    var capOn = true; var objsOn = true
     private val SLOT_NAMES = arrayOf("斧", "ツルハシ", "剣", "弓", "木材", "丸石", "ガラス", "ランプ", "ダイヤ")
     private val TIER_COL = intArrayOf(0xFF9C7A4A.toInt(), 0xFF8E8E8E.toInt(), 0xFFD8D8D8.toInt(), 0xFF5BE3D9.toInt())
 
@@ -80,9 +81,12 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
         if (cine) { p.color = Color.BLACK; c.drawRect(0f, 0f, W, H * .09f, p); c.drawRect(0f, H * .91f, W, H, p) }
         if (!cine) {
             // objectives
-            var y = 22 * u
-            box(c, 10 * u, 10 * u, 170 * u, (18 + ui.objs.size * 20) * u, 0x66000000)
-            for (o in ui.objs) { val dn = t >= o.t; y += 20 * u; text(c, (if (dn) "✔ " else "□ ") + o.l, 18 * u, y - 2 * u, 13f, if (dn) 0xFF8CF08C.toInt() else Color.WHITE) }
+            if (objsOn) {
+                var y = 22 * u
+                box(c, 10 * u, 10 * u, 170 * u, (18 + ui.objs.size * 20) * u, 0x66000000)
+                for (o in ui.objs) { val dn = t >= o.t; y += 20 * u; val col = if (dn) 0xFF8CF08C.toInt() else Color.WHITE
+                    Icons.draw(c, if (dn) Ic.CHECK else Ic.BOX, 25 * u, y - 6.5f * u, 12 * u, col); text(c, o.l, 36 * u, y - 2 * u, 13f, col) }
+            }
             // clock / coords
             text(c, "X ${st.bx}  Y ${st.by}  Z ${st.bz}", W - 12 * u, 24 * u, 12f, Color.WHITE, Paint.Align.RIGHT)
             // hearts
@@ -147,11 +151,6 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
         if (st.hurt > 0.01) { p.color = Color.argb((st.hurt * .8 * 120).toInt(), 255, 0, 0); c.drawRect(0f, 0f, W, H, p) }
         val fade = min(1.0, (1 - sstep(0.0, 1.6, t)) + sstep(ui.end - 3.5, ui.end, t))
         if (fade > 0.005) { p.color = Color.argb((fade * 255).toInt(), 0, 0, 0); c.drawRect(0f, 0f, W, H, p) }
-        // paused / seeking indicator and time
-        if (!st.playing || st.seeking) {
-            box(c, W / 2 - 110 * u, H - 40 * u - 46 * u, W / 2 + 110 * u, H - 40 * u, 0xAA000000.toInt())
-            text(c, (if (st.seeking) "読み込み中… " else "⏸ 一時停止  ") + fmt(t) + " / " + fmt(ui.end), W / 2, H - 56 * u, 15f, Color.WHITE, Paint.Align.CENTER)
-        }
         postInvalidateOnAnimation()
     }
 }

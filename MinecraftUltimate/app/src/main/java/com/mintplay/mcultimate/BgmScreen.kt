@@ -74,7 +74,7 @@ fun BgmScreen(tv: Boolean, onBack: () -> Unit) {
     val side = if (tv) 48.dp else 16.dp
     Column(Modifier.fillMaxSize().background(Palette.void).padding(horizontal = side, vertical = if (tv) 27.dp else 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Btn("← 戻る", Modifier.focusRequester(first)) { player.stop(); onBack() }
+            Btn("戻る", Modifier.focusRequester(first), Ic.BACK) { player.stop(); onBack() }
             Spacer(Modifier.width(12.dp))
             Text("BGM集", color = Palette.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
@@ -86,7 +86,10 @@ fun BgmScreen(tv: Boolean, onBack: () -> Unit) {
             Spacer(Modifier.width(8.dp)); Btn(if (shuffle) "シャッフル: オン" else "シャッフル: オフ") { shuffle = !shuffle }
         }
         val now = tracks.getOrNull(cur)
-        Text(if (now == null) "曲を選んでください" else "♪ ${now.name}　${now.bpm} BPM", color = now?.color ?: Palette.dim, fontSize = 15.sp, modifier = Modifier.padding(vertical = 10.dp))
+        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (now != null) { Pic(Ic.NOTE, 15.dp, now.color); Spacer(Modifier.width(8.dp)) }
+            Text(if (now == null) "曲を選んでください" else "${now.name}　${now.bpm} BPM", color = now?.color ?: Palette.dim, fontSize = 15.sp)
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
                 if (i == 0 || tracks[i - 1].group != t.group)
@@ -98,11 +101,13 @@ fun BgmScreen(tv: Boolean, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Btn(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun Btn(label: String, modifier: Modifier = Modifier, icon: Ic? = null, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState()
-    Text(label, color = Palette.ink, fontSize = 14.sp, modifier = modifier
-        .background(if (f) Palette.line2 else Palette.raise).border(1.dp, if (f) Palette.grass else Palette.line)
-        .clickable(interactionSource = src, indication = null, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp))
+    Row(modifier.background(if (f) Palette.line2 else Palette.raise).border(1.dp, if (f) Palette.grass else Palette.line)
+        .clickable(interactionSource = src, indication = null, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) { Pic(icon, 13.dp, Palette.ink); Spacer(Modifier.width(6.dp)) }
+        Text(label, color = Palette.ink, fontSize = 14.sp)
+    }
 }
 
 @Composable
@@ -116,6 +121,6 @@ private fun TrackRow(t: BgmTrack, sel: Boolean, on: Boolean, onClick: () -> Unit
             Text(t.name, color = Palette.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(t.desc, color = Palette.dim, fontSize = 12.sp)
         }
-        Text(if (on) "再生中" else "${t.bpm} BPM", color = if (on) t.color else Palette.dim, fontSize = 12.sp)
+        if (on) Pic(Ic.NOTE, 14.dp, t.color) else Text("${t.bpm} BPM", color = Palette.dim, fontSize = 12.sp)
     }
 }
