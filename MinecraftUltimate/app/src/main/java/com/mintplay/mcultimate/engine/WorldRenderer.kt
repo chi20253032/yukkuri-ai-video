@@ -21,13 +21,42 @@ class WorldRenderer(private val am: AssetManager, val world: World, val env: Env
         const val BLOCK_VS = """#version 300 es
 precision highp float;
 in vec3 position; in vec2 uv; in vec3 light;
-uniform mat4 viewMatrix; uniform mat4 projectionMatrix;
+uniform mat4 viewMatrix; uniform mat4 projectionMatrix; uniform float uTime; uniform float uSway;
 out vec2 vUv; out vec3 vL; out vec3 vW; out float vD;
-void main(){vUv=uv;vL=light;vec4 wp=vec4(position,1.);vW=wp.xyz;vec4 mv=viewMatrix*wp;vD=length(mv.xyz);gl_Position=projectionMatrix*mv;}"""
+void main(){vUv=uv;vL=vec3(light.xy,max(light.z,0.));vec4 wp=vec4(position,1.);
+if(light.z<-.5){float ph=dot(position,vec3(.71,.37,.93));float gust=.6+.4*sin(uTime*.45+position.x*.08+position.z*.05);
+wp.xyz+=vec3(sin(uTime*1.9+ph)*.07+sin(uTime*.8+ph*.4)*.05,sin(uTime*2.3+ph*1.7)*.025,cos(uTime*1.6+ph*1.2)*.07)*gust*uSway;}
+vW=wp.xyz;vec4 mv=viewMatrix*wp;vD=length(mv.xyz);gl_Position=projectionMatrix*mv;}"""
+        /** Depth-only pass for the sun's shadow map (alpha-tested leaves and glass). */
+        const val SHADOW_FS = """#version 300 es
+precision highp float;
+uniform sampler2D map; in vec2 vUv; in vec3 vL; in vec3 vW; in float vD; out vec4 fragColor;
+void main(){if(texture(map,vUv).a<.5)discard;fragColor=vec4(1.);}"""
+
+        const val FULL_VS = """#version 300 es
+precision highp float;
+in vec2 p; out vec2 uv; void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}"""
+        /** Bright pass: keeps what is near white (lamps, lava, the sun, lit water glints). */
+        const val BRIGHT_FS = """#version 300 es
+precision highp float;
+uniform sampler2D src; uniform vec2 texel; in vec2 uv; out vec4 fragColor;
+void main(){vec3 c=vec3(0.);
+for(int i=0;i<4;i++){vec2 o=vec2(float(i&1)-.5,float(i>>1)-.5)*texel*2.;c+=texture(src,uv+o).rgb;}c*=.25;
+float l=dot(c,vec3(.2126,.7152,.0722));fragColor=vec4(c*smoothstep(.62,.95,l),1.);}"""
+        const val BLUR_FS = """#version 300 es
+precision highp float;
+uniform sampler2D src; uniform vec2 dir; in vec2 uv; out vec4 fragColor;
+void main(){vec3 c=texture(src,uv).rgb*.227;
+c+=(texture(src,uv+dir*1.384).rgb+texture(src,uv-dir*1.384).rgb)*.316;
+c+=(texture(src,uv+dir*3.23).rgb+texture(src,uv-dir*3.23).rgb)*.07;fragColor=vec4(c,1.);}"""
+        const val COMP_FS = """#version 300 es
+precision highp float;
+uniform sampler2D scene; uniform sampler2D bloom; uniform float strength; in vec2 uv; out vec4 fragColor;
+void main(){vec3 c=texture(scene,uv).rgb;vec3 b=texture(bloom,uv).rgb;c=c+b*strength*(1.-c*.5);fragColor=vec4(c,1.);}"""
 
         const val BLOCK_FS = """#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D map;uniform float uTime;uniform vec3 uSunD;uniform vec3 uAmb;uniform vec3 uFogC;uniform vec2 uFogR;uniform vec4 uLights[8];uniform float uAlpha;uniform float uMin;uniform vec3 uCam;uniform vec3 uSkyT;uniform vec3 uSkyB;uniform float uHQ;
+uniform sampler2D map;uniform float uTime;uniform vec3 uSunD;uniform vec3 uAmb;uniform vec3 uFogC;uniform vec2 uFogR;uniform vec4 uLights[8];uniform float uAlpha;uniform float uMin;uniform vec3 uCam;uniform vec3 uSkyT;uniform vec3 uSkyB;uniform float uHQ;uniform highp sampler2DShadow uShadow;uniform mat4 uShadowM;uniform float uShOn;uniform float uShTexel;
 in vec2 vUv;in vec3 vL;in vec3 vW;in float vD;
 out vec4 fragColor;
 void main(){vec4 t=texture(map,vUv);if(t.a<.5)discard;vec3 tor=vec3(0.);
@@ -35,6 +64,10 @@ for(int i=0;i<8;i++){float r=uLights[i].w;if(r>0.){float k=clamp(1.-distance(vW,
 vec3 nrm=normalize(cross(dFdx(vW),dFdy(vW)));
 float day=clamp(dot(uAmb,vec3(.333))*1.25,0.,1.);
 vec3 sunD=normalize(uSunD);float sun=max(dot(nrm,sunD),0.)*smoothstep(-.02,.25,sunD.y);
+if(uShOn>.5&&sun>0.){vec4 sc=uShadowM*vec4(vW+nrm*.06,1.);sc.xyz/=sc.w;
+if(sc.x>0.&&sc.x<1.&&sc.y>0.&&sc.y<1.&&sc.z<1.){float b=.0015;float sh=0.;
+for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)sh+=texture(uShadow,vec3(sc.xy+vec2(float(i),float(j))*uShTexel,sc.z-b));sh/=9.;
+vec2 e=min(sc.xy,1.-sc.xy);float edge=smoothstep(0.,.08,min(e.x,e.y));sun*=mix(1.,sh,edge*.92);}}
 vec2 cq=vW.xz*.035+vec2(uTime*.012,uTime*.007);float cl=sin(cq.x*2.1+sin(cq.y*1.7))*sin(cq.y*2.3+sin(cq.x*1.3));sun*=.62+.38*smoothstep(-.35,.25,cl);
 float side=.70+.30*abs(nrm.y)+.05*nrm.z;
 vec3 sky=uAmb*vL.y*(side+.62*sun*day);
@@ -103,6 +136,17 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
     val lights = FloatArray(32)
     /** High quality: water reflections and glints. */
     var hq = true
+    /** Sun shadow map size (0 = off) and bloom on/off; set from the quality setting. */
+    var shadowSize = 1024; var bloom = true
+    private var shadowP = 0; private var brightP = 0; private var blurP = 0; private var compP = 0
+    private var shFbo = 0; private var shTex = 0; private var shCur = 0
+    private val lView = FloatArray(16); private val lProj = FloatArray(16); private val lVp = FloatArray(16); private val shM = FloatArray(16)
+    private var shOn = false
+    /** Set when the GPU refuses a framebuffer; the effect then stays off. */
+    private var shBroken = false; private var postBroken = false
+    private lateinit var full: GlMesh
+    private var scFbo = 0; private var scTex = 0; private var scDepth = 0; private var scW = 0; private var scH = 0
+    private val bFbo = IntArray(2); private val bTex = IntArray(2); private var bW = 0; private var bH = 0
     private val camPos = Vec3()
     private val cq = FloatArray(4); private val cp = FloatArray(4)
     /** True when the chunk's box may be on screen (all 8 corners outside one clip plane -> hidden). */
@@ -136,6 +180,9 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         spriteP = Gl.program(SPRITE_VS, SPRITE_FS, "position", "uv")
         basicP = Gl.program(BASIC_VS, BASIC_FS, "position")
         pointsP = Gl.program(POINTS_VS, BASIC_FS, "position")
+        shadowP = Gl.program(BLOCK_VS, SHADOW_FS, "position", "uv", "light")
+        brightP = Gl.program(FULL_VS, BRIGHT_FS, "p"); blurP = Gl.program(FULL_VS, BLUR_FS, "p"); compP = Gl.program(FULL_VS, COMP_FS, "p")
+        full = GlMesh(floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f), 4, 2, intArrayOf(2), intArrayOf(0, 1, 2, 0, 2, 3), 6)
         atlasTex = Gl.texture(am, "native/atlas.png", false)
         val atlasRows = Gl.loadRgba(am, "native/atlas.png").second / 16
         sunTex = Gl.texture(am, "native/sun.png", true)
@@ -217,6 +264,104 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         return GlMesh(v.toFloatArray(), v.size / 3, 3, intArrayOf(3), ind.toIntArray(), ind.size)
     }
 
+
+    private fun tex2d(w: Int, h: Int, linear: Boolean): Int {
+        val t = IntArray(1); glGenTextures(1, t, 0); glBindTexture(GL_TEXTURE_2D, t[0])
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, null)
+        val f = if (linear) GL_LINEAR else GL_NEAREST
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, f)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+        return t[0]
+    }
+    private fun fbo(tex: Int, depthRb: Int): Int {
+        val f = IntArray(1); glGenFramebuffers(1, f, 0); glBindFramebuffer(GL_FRAMEBUFFER, f[0])
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0)
+        if (depthRb != 0) glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthRb)
+        return f[0]
+    }
+
+    private fun ensureShadow(size: Int) {
+        if (shCur == size) return
+        if (shFbo != 0) { glDeleteFramebuffers(1, intArrayOf(shFbo), 0); glDeleteTextures(1, intArrayOf(shTex), 0); shFbo = 0; shTex = 0 }
+        shCur = size; if (size == 0) return
+        val t = IntArray(1); glGenTextures(1, t, 0); shTex = t[0]; glBindTexture(GL_TEXTURE_2D, shTex)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, size, size, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, null)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL)
+        val f = IntArray(1); glGenFramebuffers(1, f, 0); shFbo = f[0]; glBindFramebuffer(GL_FRAMEBUFFER, shFbo)
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shTex, 0)
+        glDrawBuffers(1, intArrayOf(GL_NONE), 0); glReadBuffer(GL_NONE)
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { glBindFramebuffer(GL_FRAMEBUFFER, 0); ensureShadow(0); shBroken = true }
+        glBindFramebuffer(GL_FRAMEBUFFER, 0)
+    }
+
+    private fun ensureScene(w: Int, h: Int) {
+        if (w == scW && h == scH && scFbo != 0) return
+        if (scFbo != 0) {
+            glDeleteFramebuffers(1, intArrayOf(scFbo), 0); glDeleteTextures(1, intArrayOf(scTex), 0); glDeleteRenderbuffers(1, intArrayOf(scDepth), 0)
+            glDeleteFramebuffers(2, bFbo, 0); glDeleteTextures(2, bTex, 0)
+        }
+        scW = w; scH = h
+        scTex = tex2d(w, h, true)
+        val r = IntArray(1); glGenRenderbuffers(1, r, 0); scDepth = r[0]; glBindRenderbuffer(GL_RENDERBUFFER, scDepth)
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h)
+        scFbo = fbo(scTex, scDepth)
+        bW = maxOf(1, w / 4); bH = maxOf(1, h / 4)
+        for (i in 0..1) { bTex[i] = tex2d(bW, bH, true); bFbo[i] = fbo(bTex[i], 0) }
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) postBroken = true
+        glBindFramebuffer(GL_FRAMEBUFFER, 0)
+    }
+
+    /** Renders opaque chunks into the sun's depth map around the camera. */
+    private fun shadowPass(c: Vec3, uTime: Double) {
+        shOn = false
+        if (shBroken || shadowSize <= 0 || !env.showSky || env.sunDir.y < .04 || world.DIM != 0) return
+        ensureShadow(shadowSize); if (shFbo == 0) return
+        val R = 52f; val d = env.sunDir; val dl = kotlin.math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+        // snap the centre to shadow texels so edges do not crawl while the camera moves
+        val texel = 2 * R / shadowSize; val cx = (kotlin.math.floor(c.x / texel) * texel).toFloat(); val cz = (kotlin.math.floor(c.z / texel) * texel).toFloat(); val cy = c.y.toFloat()
+        val ex = cx + (d.x / dl * 120).toFloat(); val ey = cy + (d.y / dl * 120).toFloat(); val ez = cz + (d.z / dl * 120).toFloat()
+        val upZ = if (kotlin.math.abs(d.y / dl) > .98) 1f else 0f
+        Matrix.setLookAtM(lView, 0, ex, ey, ez, cx, cy, cz, 0f, 1f - upZ, upZ)
+        Matrix.orthoM(lProj, 0, -R, R, -R, R, 1f, 260f)
+        Matrix.multiplyMM(lVp, 0, lProj, 0, lView, 0)
+        glBindFramebuffer(GL_FRAMEBUFFER, shFbo); glViewport(0, 0, shadowSize, shadowSize)
+        glClear(GL_DEPTH_BUFFER_BIT); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(true); glDisable(GL_BLEND)
+        glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.6f, 4f); glDisable(GL_CULL_FACE)
+        glUseProgram(shadowP)
+        m4(shadowP, "viewMatrix", lView); m4(shadowP, "projectionMatrix", lProj); u1(shadowP, "uTime", uTime); u1(shadowP, "uSway", 1.0)
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, atlasTex); glUniform1i(glGetUniformLocation(shadowP, "map"), 0)
+        System.arraycopy(vp, 0, tmp, 0, 16); System.arraycopy(lVp, 0, vp, 0, 16)
+        for (i in chunkO.indices) { val m = chunkO[i] ?: continue; if (chunkVisible(i)) m.draw() }
+        System.arraycopy(tmp, 0, vp, 0, 16)
+        glDisable(GL_POLYGON_OFFSET_FILL)
+        // world -> shadow texture coords (bias maps clip -1..1 to 0..1)
+        val bias = floatArrayOf(.5f, 0f, 0f, 0f, 0f, .5f, 0f, 0f, 0f, 0f, .5f, 0f, .5f, .5f, .5f, 1f)
+        Matrix.multiplyMM(shM, 0, bias, 0, lVp, 0)
+        shOn = true
+    }
+
+    /** Bright pass, two blur passes at quarter size, then scene + glow to the screen. */
+    private fun postPass(w: Int, h: Int) {
+        glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDepthMask(false)
+        glActiveTexture(GL_TEXTURE0)
+        glBindFramebuffer(GL_FRAMEBUFFER, bFbo[0]); glViewport(0, 0, bW, bH)
+        glUseProgram(brightP); glBindTexture(GL_TEXTURE_2D, scTex); glUniform1i(glGetUniformLocation(brightP, "src"), 0)
+        glUniform2f(glGetUniformLocation(brightP, "texel"), 1f / w, 1f / h); full.draw()
+        glUseProgram(blurP); glUniform1i(glGetUniformLocation(blurP, "src"), 0)
+        repeat(2) {
+            glBindFramebuffer(GL_FRAMEBUFFER, bFbo[1]); glBindTexture(GL_TEXTURE_2D, bTex[0]); glUniform2f(glGetUniformLocation(blurP, "dir"), 1f / bW, 0f); full.draw()
+            glBindFramebuffer(GL_FRAMEBUFFER, bFbo[0]); glBindTexture(GL_TEXTURE_2D, bTex[1]); glUniform2f(glGetUniformLocation(blurP, "dir"), 0f, 1f / bH); full.draw()
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h)
+        glUseProgram(compP)
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, scTex); glUniform1i(glGetUniformLocation(compP, "scene"), 0)
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, bTex[0]); glUniform1i(glGetUniformLocation(compP, "bloom"), 1)
+        u1(compP, "strength", if (world.DIM != 0) 1.15 else .85); full.draw()
+        glActiveTexture(GL_TEXTURE0); glDepthMask(true); glEnable(GL_DEPTH_TEST)
+    }
+
     private fun u3(p: Int, n: String, v: Vec3) = glUniform3f(glGetUniformLocation(p, n), v.x.toFloat(), v.y.toFloat(), v.z.toFloat())
     private fun u1(p: Int, n: String, v: Double) = glUniform1f(glGetUniformLocation(p, n), v.toFloat())
     private fun m4(p: Int, n: String, m: FloatArray) = glUniformMatrix4fv(glGetUniformLocation(p, n), 1, false, m, 0)
@@ -232,6 +377,10 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         Matrix.perspectiveM(proj, 0, cam.fov.toFloat(), w.toFloat() / h, NEAR, FAR)
         Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
 
+        shadowPass(c, uTime)
+        if (bloom && !postBroken && w > 8 && h > 8) ensureScene(w, h)
+        val post = bloom && !postBroken && w > 8 && h > 8
+        glBindFramebuffer(GL_FRAMEBUFFER, if (post) scFbo else 0)
         glViewport(0, 0, w, h)
         glClearColor(env.clear.x.toFloat(), env.clear.y.toFloat(), env.clear.z.toFloat(), 1f)
         glDepthMask(true); glColorMask(true, true, true, true)
@@ -309,6 +458,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         ents.draw(roots, env, view, proj, true, 2, Int.MAX_VALUE)
         val us = h / (2 * kotlin.math.tan(cam.fov * PI / 360))
         for (p in parts) p.draw(view, proj, us)
+        if (post) postPass(w, h) else glBindFramebuffer(GL_FRAMEBUFFER, 0)
     }
 
     private fun ndcZ(c: Vec3, d: Vec3, k: Double): Float {
@@ -325,5 +475,8 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         glUniform4fv(glGetUniformLocation(blockP, "uLights"), 8, lights, 0)
         u1(blockP, "uAlpha", alpha); u1(blockP, "uMin", env.uMin)
         u3(blockP, "uCam", camPos); u3(blockP, "uSkyT", env.skyTop); u3(blockP, "uSkyB", env.skyBot); u1(blockP, "uHQ", if (hq) 1.0 else 0.0)
+        u1(blockP, "uSway", 1.0); u1(blockP, "uShOn", if (shOn) 1.0 else 0.0)
+        if (shOn) { glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, shTex); glActiveTexture(GL_TEXTURE0); m4(blockP, "uShadowM", shM); u1(blockP, "uShTexel", 1.0 / shadowSize) }
+        glUniform1i(glGetUniformLocation(blockP, "uShadow"), 3)
     }
 }

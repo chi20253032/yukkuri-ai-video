@@ -186,7 +186,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 ui?.let { u -> narr?.update(u, sm.simT, playing && !hs.seeking) }
                 val mk = if (playing && !hs.seeking) sm.moodAt(sm.simT) else ""
                 if (mk != moodKey) { moodKey = mk; val tt = sm.simT; runOnUiThread { if (mk.isEmpty()) audio?.stopMusic() else audio?.bgm(mk, tt, true) } }
-                wr.hq = pset.quality <= 1
+                wr.hq = pset.quality <= 1; wr.shadowSize = intArrayOf(2048, 1024, 0)[pset.quality.coerceIn(0, 2)]; wr.bloom = pset.quality <= 1
                 wr.rebuildDirty(3)
                 val b = sm.bot.b; val sk = sm.world.skyAt(kotlin.math.floor(b.x).toInt(), kotlin.math.floor(b.y + 1).toInt(), kotlin.math.floor(b.z).toInt())
                 val tr = lerp(14.0, 4.0, env.day * sk); val tr2 = if (sm.camFps) tr * 1.2 else tr

@@ -36,7 +36,8 @@ class Mesher(private val w: World, private val atlasRows: Int) {
         val nx = x + d[0]; val ny = y + d[1]; val nz = z + d[2]
         val sky = w.skyAt(nx, ny, nz)
         val shade = if (f == 2) 1.0 else if (f == 3) .55 else if (a == 0) .82 else .7
-        val emit = B.EMIT[id]
+        // Leaves carry emit = -1: the block shader reads it as "sways in the wind" (no light).
+        val emit = if (id == B.LEAVES) -1.0 else B.EMIT[id]
         val order = if (s > 0) ORD_P else ORD_N; val n0 = o.n
         val base = intArrayOf(x, y, z); val ao = IntArray(4); val pos = IntArray(3)
         for (k in 0 until 4) {
