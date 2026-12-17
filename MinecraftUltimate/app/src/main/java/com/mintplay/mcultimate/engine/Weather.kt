@@ -54,11 +54,11 @@ in vec4 drop; uniform mat4 vp; uniform vec3 uCam; uniform float uT;
 out float vA;
 void main(){vec3 box=vec3(34.,26.,34.);vec3 vel=vec3(-2.5,-24.,-1.2);
 vec3 p=drop.xyz+vel*uT;p=uCam+mod(p-uCam+box*.5,box)-box*.5;
-p-=normalize(vel)*.75*drop.w;vA=1.-drop.w*.85;gl_Position=vp*vec4(p,1.);}"""
+p-=normalize(vel)*1.1*drop.w;vA=1.-drop.w*.85;gl_Position=vp*vec4(p,1.);}"""
         const val FS = """#version 300 es
 precision highp float;
 in float vA; uniform float uRain; out vec4 fragColor;
-void main(){fragColor=vec4(.72,.78,.88,.42*uRain*vA);}"""
+void main(){fragColor=vec4(.78,.83,.92,.62*uRain*vA);}"""
     }
     private var prog = 0; private var vao = 0; private val N = 1400
     fun init() {

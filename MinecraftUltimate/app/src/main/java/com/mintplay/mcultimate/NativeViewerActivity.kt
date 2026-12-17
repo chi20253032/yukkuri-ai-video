@@ -112,6 +112,22 @@ class NativeViewerActivity : Activity(), PlayerHost {
     override fun onPause() { super.onPause(); view.onPause(); narr?.stop(); audio?.stopMusic(); if (ui != null) prefs.edit().putFloat(partId, hs.t.toFloat()).apply() }
     override fun onDestroy() { super.onDestroy(); narr?.shutdown(); audio?.release() }
 
+    /** Gives an effect a source (the nearest mob for mob sounds, else the player) and turns it into volume and pan. */
+    private fun placeSfx(sm: com.mintplay.mcultimate.engine.Sim, n: String, a: Any?) {
+        val au = audio ?: return
+        val mobSound = n in setOf("groan", "hiss", "roar", "ghast", "fireball", "bosshit", "zdie", "bossdie", "arrow")
+        val b = sm.bot.b; var sx = b.x; var sy = b.y + 1; var sz = b.z
+        if (mobSound) sm.mobs.minByOrNull { (it.b.x - b.x) * (it.b.x - b.x) + (it.b.z - b.z) * (it.b.z - b.z) }?.let { sx = it.b.x; sy = it.b.y + 1; sz = it.b.z }
+        val c = sm.renderPos; val lk = sm.cam.look
+        val dx = sx - c.x; val dy = sy - c.y; val dz = sz - c.z; val d = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+        var fx = lk.x - c.x; var fz = lk.z - c.z; val fl = kotlin.math.sqrt(fx * fx + fz * fz).coerceAtLeast(1e-6); fx /= fl; fz /= fl
+        // right vector of the camera on the ground plane
+        val rx = -fz; val rz = fx
+        val pan = if (d < 1.5) 0.0 else ((dx * rx + dz * rz) / d) * .85
+        val vol = (1.35 - d / 28).coerceIn(.22, 1.0)
+        au.sfx(n, a, vol.toFloat(), pan.toFloat())
+    }
+
     private fun makeSim(pn: Int, world: World, gen: JSONObject, f: Fx): Sim = when (pn) { 2 -> Part2(world, gen, f); 3 -> Part3(world, gen, f); 4 -> Part4(world, gen, f); 5 -> Part5(world, gen, f); else -> Part1(world, gen, f) }
 
     private inner class R(val part: String, val bake: Boolean) : GLSurfaceView.Renderer {
@@ -150,7 +166,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                     runOnUiThread { finish() }; return
                 }
                 val tS = SystemClock.uptimeMillis(); android.util.Log.i("MU", "seek start $part $seekT")
-                sim = makeSim(pn, world, gen, f).also { it.sfxHook = { n, a -> if (playing) audio?.sfx(n, a) };  it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
+                sim = makeSim(pn, world, gen, f).also { it.sfxHook = { n, a -> if (playing) placeSfx(it, n, a) };  it.resetSim(); it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
                 android.util.Log.i("MU", "seek done ${SystemClock.uptimeMillis() - tS} ms")
             }
         }
@@ -207,6 +223,9 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 L[0] = b.x.toFloat(); L[1] = (b.y + 1.6).toFloat(); L[2] = b.z.toFloat(); L[3] = tr2.toFloat()
                 wr.ents.torchPos.set(b.x, b.y + 1.6, b.z); wr.ents.torchDist = maxOf(tr2, 1.0); wr.ents.torchI = if (tr2 > 6) 1.3 else .3
                 env.apply(sm.simT, sm.world.DIM, sm.renderPos.y, 0.0, sk)
+                audio?.let { au -> val cx = kotlin.math.floor(sm.renderPos.x).toInt(); val cy = kotlin.math.floor(sm.renderPos.y).toInt(); val cz = kotlin.math.floor(sm.renderPos.z).toInt()
+                    au.underwater = runCatching { sm.world.id(cx, cy, cz) == com.mintplay.mcultimate.engine.B.WATER }.getOrDefault(false)
+                    au.cave = sm.world.DIM == 0 && sm.world.skyAt(cx, cy, cz) < .15 }
                 wx?.let { w -> w.update(sm.simT, if (sm.world.DIM == 0) sk else 0.0); w.tint(env); hs.flash = w.flash
                     if (w.strikeAt >= 0 && w.strikeAt != lastStrike) { lastStrike = w.strikeAt
                         if (playing && !hs.seeking) runOnUiThread { view.postDelayed({ if (playing) audio?.sfx("boom", null) }, 450) } } }

@@ -60,9 +60,9 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
         val it = voices.entries.iterator()
         while (it.hasNext()) {
             val (_, v) = it.next()
-            val step = .05f / 1.6f
+            val step = .05f / 2.4f
             v.gain = if (v.gain < v.target) minOf(v.target, v.gain + step) else maxOf(v.target, v.gain - step)
-            try { v.track.setVolume(v.gain * MUSIC * (if (enabled && musicOn) 1f else 0f)) } catch (_: Exception) {}
+            try { v.track.setVolume(kotlin.math.sin(v.gain * Math.PI / 2).toFloat() * MUSIC * (if (underwater) .75f else 1f) * (if (enabled && musicOn) 1f else 0f)) } catch (_: Exception) {}
             if (v.target == 0f && v.gain <= 0f) { try { v.track.stop(); v.track.release() } catch (_: Exception) {}; it.remove() }
         }
     }
@@ -92,7 +92,12 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
     }
 
     /** Effect trigger from the simulation (already suppressed while seeking). */
-    fun sfx(name: String, arg: Any?) {
+    /** Where the listener is: under water muffles and lowers effects, a cave adds a short echo. */
+    @Volatile var underwater = false; @Volatile var cave = false
+    private val echoH = Handler(Looper.getMainLooper())
+
+    /** [vol] 0..1 from distance, [pan] -1 (left) .. 1 (right) from the camera's point of view. */
+    fun sfx(name: String, arg: Any?, vol: Float = 1f, pan: Float = 0f) {
         if (!enabled || !sfxOn) return
         val k = when (name) {
             "break" -> when (arg) { B.LEAVES, B.DIRT, B.GRASS, B.SAND -> "break_soft"; B.LOG, B.PLANKS -> "break_wood"; else -> "break_stone" }
@@ -100,7 +105,12 @@ class NativeAudio(private val ctx: Context, private val prefix: String) {
             else -> name
         }
         val id = ids[k] ?: return
-        pool.play(id, SFX, SFX, 1, 0, 1f)
+        val p = pan.coerceIn(-1f, 1f); val v = vol.coerceIn(0f, 1f) * SFX * (if (underwater) .7f else 1f)
+        // equal-power pan
+        val l = v * kotlin.math.cos((p + 1) * Math.PI / 4).toFloat() * 1.414f; val r = v * kotlin.math.sin((p + 1) * Math.PI / 4).toFloat() * 1.414f
+        val rate = if (underwater) .78f else 1f
+        pool.play(id, l.coerceIn(0f, 1f), r.coerceIn(0f, 1f), 1, 0, rate)
+        if (cave && !underwater) echoH.postDelayed({ if (!released) pool.play(id, l * .28f, r * .28f, 0, 0, rate) }, 140)
     }
 
     fun release() { released = true; main.removeCallbacksAndMessages(null); voices.values.forEach { try { it.track.release() } catch (_: Exception) {} }; voices.clear(); pool.release() }
