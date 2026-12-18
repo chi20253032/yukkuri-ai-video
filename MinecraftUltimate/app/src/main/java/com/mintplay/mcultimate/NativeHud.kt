@@ -63,7 +63,7 @@ class Narrator(ctx: Context) : TextToSpeech.OnInitListener {
 class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
     private val dp = ctx.resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
-    var capOn = true; var objsOn = true
+    var capOn = true; var objsOn = true; var capSize = 1; var capBg = 2
     /** Portrait: the stage is a small 16:9 strip; captions and objectives move to the info panel below and the bar does not overlap. */
     var portrait = false
     private var k = 1f
@@ -169,10 +169,12 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
         // subtitles
         val li = ui.lineAt(t)
         if (showCap && li >= 0 && t < ui.lines[li].t + ui.lines[li].dur) {
-            val s = ui.lines[li].text; tp.textSize = 19f * u; val tw = tp.measureText(s)
+            val fs = floatArrayOf(15f, 19f, 25f)[capSize.coerceIn(0, 2)]
+            val s = ui.lines[li].text; tp.textSize = fs * u; val tw = tp.measureText(s)
             val by = if (cine) H * .91f - 14 * u - 70 * u * bar else H - 92 * u - 104 * u * bar
-            box(c, W / 2 - tw / 2 - 16 * u, by - 30 * u, W / 2 + tw / 2 + 16 * u, by + 10 * u, 0xB0000000.toInt())
-            text(c, s, W / 2, by - 3 * u, 19f, Color.WHITE, Paint.Align.CENTER, false)
+            val bgA = intArrayOf(0, 0x60, 0xB0)[capBg.coerceIn(0, 2)]
+            if (bgA > 0) box(c, W / 2 - tw / 2 - 16 * u, by - (fs + 11) * u, W / 2 + tw / 2 + 16 * u, by + 10 * u, bgA shl 24)
+            text(c, s, W / 2, by - 3 * u, fs, Color.WHITE, Paint.Align.CENTER, bgA == 0)
         }
         if (st.alert >= 0 && !cine) {
             val aw = min(W * .34f, 260 * u); val ax = W / 2 - aw / 2; val ay = H * .17f

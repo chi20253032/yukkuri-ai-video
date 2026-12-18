@@ -3,6 +3,7 @@ package com.mintplay.mcultimate.engine
 import android.opengl.GLES30.*
 import java.nio.ByteBuffer
 import kotlin.math.exp
+import kotlin.math.abs
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -32,7 +33,7 @@ class Ent {
     val mats = ArrayList<Mat>(); val root = Obj()
     lateinit var legL: Obj; lateinit var legR: Obj; lateinit var body: Obj; lateinit var armL: Obj; lateinit var armR: Obj
     lateinit var head: Obj; lateinit var hand: Obj
-    var hair: List<Obj> = emptyList(); var legs: List<Obj> = emptyList(); var phase = 0.0; var amp = 0.0
+    var hair: List<Obj> = emptyList(); var legs: List<Obj> = emptyList(); var phase = 0.0; var amp = 0.0; var vyaw = Double.NaN
     var shadow: Obj? = null; var heldKey: String? = null
     val wings = ArrayList<Pair<Obj, Int>>()
 }
@@ -91,6 +92,14 @@ object Models {
             if (mode == "work" || mode == "swing") e.armR.rot.x = tr else ease(e.armR, tr)
             ease(e.armL, if (mode == "aim") -1.4 else -sw * .9)
         }
+    }
+
+    /** Visual-only turn: the drawn body follows the target heading quickly instead of snapping. */
+    fun turn(e: Ent, yaw: Double, dt: Double): Double {
+        if (e.vyaw.isNaN() || dt <= 0) { e.vyaw = yaw; return yaw }
+        var d = (yaw - e.vyaw) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI
+        e.vyaw = if (abs(d) > 2.6) yaw else e.vyaw + d * (1 - exp(-dt * 14))
+        return e.vyaw
     }
 
     fun tint(e: Ent, r: Double) { for (m in e.mats) m.emissive.set(r, r * .1, r * .1) }

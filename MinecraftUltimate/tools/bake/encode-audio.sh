@@ -5,6 +5,7 @@
 set -e
 A=app/src/main/assets/native
 for d in audio bgmset; do
+  old=$A/$d/lengths.json; [ -e $old ] && cp $old /tmp/len_old_$d.json || echo "{}" > /tmp/len_old_$d.json
   echo "{" > $A/$d/lengths.json; first=1
   for f in $A/$d/*.wav; do
     [ -e "$f" ] || continue
@@ -16,5 +17,7 @@ for d in audio bgmset; do
     rm "$f"
   done
   echo "}" >> $A/$d/lengths.json
+  # keep entries of files encoded earlier
+  python3 -c "import json,sys;o=json.load(open(sys.argv[1]));o.update(json.load(open(sys.argv[2])));json.dump(o,open(sys.argv[2],'w'),indent=0)" /tmp/len_old_$d.json $A/$d/lengths.json
 done
 du -sh $A/audio $A/bgmset

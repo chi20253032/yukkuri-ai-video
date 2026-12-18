@@ -77,10 +77,13 @@ precision highp float; in vec3 vC; in float vA; out vec4 fragColor; void main(){
 /** burst / sparkBurst / blockBurst (visual only; use Math.random like the page). */
 class Fx(val debris: Particles, val sparks: Particles) {
     var fast = false
+    /** Share of particles actually spawned (lowered on slow devices; visual only). */
+    var density = 1.0
+    private fun cnt(n: Int) = if (density >= 1) n else kotlin.math.max(1, (n * density).toInt())
     private fun r() = Random.nextDouble()
     fun burst(x: Double, y: Double, z: Double, c: DoubleArray, n: Int, sp: Double, size: Double, life: Double, grav: Double = -14.0) {
         if (fast) return
-        repeat(n) {
+        repeat(cnt(n)) {
             val a = r() * 6.283; val u = r() * 2 - 1; val s = sqrt(1 - u * u); val k = sp * (.4 + r() * .8); val sh = .75 + r() * .4
             debris.add(x + (r() - .5) * .3, y + (r() - .5) * .3, z + (r() - .5) * .3, cos(a) * s * k, u * k * .8 + sp * .3, sin(a) * s * k,
                 c[0] * sh, c[1] * sh, c[2] * sh, size, life * (.6 + r() * .6), grav)
@@ -88,7 +91,7 @@ class Fx(val debris: Particles, val sparks: Particles) {
     }
     fun sparkBurst(x: Double, y: Double, z: Double, c: DoubleArray, n: Int, sp: Double, size: Double, life: Double) {
         if (fast) return
-        repeat(n) {
+        repeat(cnt(n)) {
             val a = r() * 6.283; val u = r() * 2 - 1; val s = sqrt(1 - u * u); val k = sp * (.5 + r() * .6)
             sparks.add(x, y, z, cos(a) * s * k, u * k, sin(a) * s * k, c[0], c[1], c[2], size, life * (.7 + r() * .5), -5.0)
         }

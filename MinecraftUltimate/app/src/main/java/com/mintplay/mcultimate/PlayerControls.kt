@@ -19,9 +19,12 @@ class PlayerSettings(ctx: Context) {
     var quality = sp.getInt("quality", 1)
     var showFps = sp.getBoolean("fps", false)
     var autoNext = sp.getBoolean("autonext", false)
+    /** Lets the player drop resolution and shadows by itself when frames run slow. */
+    var autoQ = sp.getBoolean("autoq", true)
+    var capSize = sp.getInt("capsize", 1); var capBg = sp.getInt("capbg", 2)
     fun save() = sp.edit().putBoolean("music", music).putBoolean("sfx", sfx).putBoolean("voice", voice).putBoolean("caps", caps)
-        .putBoolean("objs", objs).putFloat("speed", speed.toFloat()).putInt("quality", quality).putBoolean("fps", showFps).putBoolean("autonext", autoNext).apply()
-    companion object { val SPEEDS = doubleArrayOf(.5, .75, 1.0, 1.25, 1.5, 2.0); val QUALITY = arrayOf("高画質", "標準", "省電力"); val SCALE = floatArrayOf(1f, .85f, .6f) }
+        .putBoolean("objs", objs).putFloat("speed", speed.toFloat()).putInt("quality", quality).putBoolean("fps", showFps).putBoolean("autonext", autoNext).putBoolean("autoq", autoQ).putInt("capsize", capSize).putInt("capbg", capBg).apply()
+    companion object { val SPEEDS = doubleArrayOf(.5, .75, 1.0, 1.25, 1.5, 2.0); val QUALITY = arrayOf("高画質", "標準", "省電力"); val SCALE = floatArrayOf(1f, .85f, .6f); val CAPSIZE = arrayOf("小", "中", "大"); val CAPBG = arrayOf("なし", "薄い", "濃い") }
 }
 
 interface PlayerHost {
@@ -206,6 +209,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
     private var marks: MutableList<Double> = bmPrefs.getString(title, "")!!.split(',').mapNotNull { it.toDoubleOrNull() }.sorted().toMutableList()
     private fun saveMarks() = bmPrefs.edit().putString(title, marks.joinToString(",") { "%.1f".format(java.util.Locale.US, it) }).apply()
     private var toast = ""; private var toastUntil = 0L
+    private fun showToast(s: String) { toast = s; toastUntil = SystemClock.uptimeMillis() + 1600 }
     fun addMark() {
         val t = st.t
         if (marks.any { abs(it - t) < 3 }) { toast = "ここには、しおりがあります"; toastUntil = SystemClock.uptimeMillis() + 1600; return }
@@ -220,7 +224,8 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
         text(c, "設定", r.left + 20 * u, 36 * u, 16f, Color.WHITE)
         button(c, "pclose", 10, RectF(r.right - 52 * u, 10 * u, r.right - 12 * u, 50 * u), Ic.CLOSE, 1f) { panel = Panel.NONE; focus = "set" }
         val rows = listOf<Triple<String, String, Boolean?>>(Triple("BGM", "", set.music), Triple("効果音", "", set.sfx), Triple("ナレーション", "", set.voice),
-            Triple("字幕", "", set.caps), Triple("目標リスト", "", set.objs), Triple("再生速度", fmtSpeed(set.speed), null), Triple("画質", PlayerSettings.QUALITY[set.quality], null), Triple("FPS表示", "", set.showFps), Triple("次のパートを自動再生", "", set.autoNext))
+            Triple("字幕", "", set.caps), Triple("目標リスト", "", set.objs), Triple("再生速度", fmtSpeed(set.speed), null), Triple("画質", PlayerSettings.QUALITY[set.quality], null), Triple("FPS表示", "", set.showFps), Triple("次のパートを自動再生", "", set.autoNext),
+            Triple("重いとき自動で画質を下げる", "", set.autoQ), Triple("字幕の大きさ", PlayerSettings.CAPSIZE[set.capSize], null), Triple("字幕の背景", PlayerSettings.CAPBG[set.capBg], null))
         val top = 66 * u; val rh = min(54 * u, (height - top - 10 * u) / rows.size)
         for ((i, row) in rows.withIndex()) {
             val rr = RectF(r.left + 10 * u, top + i * rh, r.right - 10 * u, top + (i + 1) * rh - 6 * u); val f = focus == "s$i"
@@ -247,6 +252,9 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
                 val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; k = (k + d + sp.size) % sp.size; set.speed = sp[k] }
             7 -> set.showFps = !set.showFps
             8 -> set.autoNext = !set.autoNext
+            9 -> set.autoQ = !set.autoQ
+            10 -> { val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; set.capSize = (set.capSize + d + 3) % 3 }
+            11 -> { val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; set.capBg = (set.capBg + d + 3) % 3 }
             6 -> { val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; set.quality = (set.quality + d + 3) % 3 }
         }
         set.save(); host.settingsChanged()
@@ -325,6 +333,11 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { host.setPlay(false); poke(); return true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { host.seekTo(st.t - 10); poke(); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { host.seekTo(st.t + 10); poke(); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> { val i = chapterAt(st.t) + 1; if (i < ui.cards.size) { host.seekTo(ui.cards[i].t + .05); showToast(ui.cards[i].h) }; poke(); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> { var i = chapterAt(st.t); if (i >= 0 && st.t - ui.cards[i].t < 3) i--; i = max(0, i); host.seekTo(ui.cards[i].t + .05); showToast(ui.cards[i].h); poke(); return true }
+            KeyEvent.KEYCODE_BOOKMARK, KeyEvent.KEYCODE_M, KeyEvent.KEYCODE_PROG_RED -> { addMark(); return true }
+            KeyEvent.KEYCODE_PROG_GREEN, KeyEvent.KEYCODE_B -> { val m = marks.firstOrNull { it > st.t + 1 } ?: marks.firstOrNull(); if (m != null) { host.seekTo(m); showToast("しおり  " + fmt(m)) } else showToast("しおりがありません"); poke(); return true }
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> { val k = code - KeyEvent.KEYCODE_0; host.seekTo(ui.end * k / 10.0); showToast("${k * 10}%  " + fmt(ui.end * k / 10.0)); poke(); return true }
             KeyEvent.KEYCODE_C -> { set.caps = !set.caps; set.save(); host.settingsChanged(); return true }
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
                 when { prompt == Prompt.END -> host.exitPlayer(); prompt == Prompt.RESUME -> items.firstOrNull { it.id == "r_cont" }?.act?.invoke()
@@ -351,7 +364,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
                 center -> list.getOrNull(idx)?.let { if (it.id.startsWith("s")) toggleSetting(it.id.drop(1).toInt(), 1, null) else it.act() }
                 code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     val f = focus
-                    if (f == "s5" || f == "s6") toggleSetting(f.drop(1).toInt(), if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1, null)
+                    if (f == "s5" || f == "s6" || f == "s10" || f == "s11") toggleSetting(f.drop(1).toInt(), if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1, null)
                     else if (code == KeyEvent.KEYCODE_DPAD_LEFT && f != null && f.startsWith("s")) toggleSetting(f.drop(1).toInt(), 1, null)
                     else if (code == KeyEvent.KEYCODE_DPAD_LEFT) { focus = "chap"; panel = Panel.NONE }
                 }

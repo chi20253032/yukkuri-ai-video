@@ -251,7 +251,8 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
         if (bot.swing > 0) bot.swing -= dt
         Models.setHeld(e, bot.held, bot.tier)
         Models.animHumanoid(e, dt, moving && b.onGround, bot.speed, mode, simClock)
-        e.root.pos.set(b.x, b.y, b.z); e.root.rot.y = bot.yaw
+        e.root.pos.set(b.x, b.y, b.z); e.root.rot.y = if (FAST) bot.yaw else Models.turn(e, bot.yaw, dt)
+        if (bot.hurtT > 0) { e.root.rotOrder = "YXZ"; e.root.rot.x = -min(bot.hurtT, .3) * .5 } else e.root.rot.x = 0.0
         e.head.rot.x = clamp(bot.pitch, -.8, .8)
         if (bot.hurtT > 0) Models.tint(e, .45) else if (bot.tinted) Models.tint(e, 0.0)
         bot.tinted = bot.hurtT > 0
@@ -287,7 +288,7 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
 
     fun mobStep(m: Mob, dt: Double) {
         val b = m.b; val t = bot.b
-        if (m.dead != 0.0) { m.dead += dt; m.ent.root.rot.z = min(1.5, m.dead * 5); return }
+        if (m.dead != 0.0) { m.dead += dt; val k = min(1.0, m.dead * 3.2); m.ent.root.rot.z = 1.57 * k * k * (3 - 2 * k); if (m.dead > .7) m.ent.root.pos.y -= dt * .9; return }
         if (m.kbT > 0) m.kbT -= dt
         if (m.hurtT > 0) m.hurtT -= dt
         val R = rngS
@@ -354,7 +355,7 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
     }
     fun aliveMobs() = mobs.count { it.alive() }
     fun mobsCleanup() {
-        for (i in mobs.indices.reversed()) { val m = mobs[i]; if (m.dead > (m.keepT ?: 1.1)) { removeEnt(m.ent); mobs.removeAt(i) } }
+        for (i in mobs.indices.reversed()) { val m = mobs[i]; if (m.dead > (m.keepT ?: 1.1)) { if (!FAST && !m.boss) fx.burst(m.b.x, m.b.y + .6, m.b.z, doubleArrayOf(.85, .85, .85), 14, 1.6, .16, .7, 1.5); removeEnt(m.ent); mobs.removeAt(i) } }
     }
 
     fun pigStep(p: Pig, dt: Double) {

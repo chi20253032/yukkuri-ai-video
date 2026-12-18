@@ -59,6 +59,7 @@ fun LibraryScreen(tv: Boolean, onOpen: (Episode) -> Unit) {
         item { Header() }
         item { UpdateBanner() }
         item { Hero() }
+        item { ContinueCard(onOpen) }
         item { Section("エピソード") }
         items(Catalog.episodes, key = { it.id }) { ep ->
             EpisodeRow(ep, if (ep.id == "p1") Modifier.focusRequester(first) else Modifier) { onOpen(ep) }
@@ -110,7 +111,7 @@ private fun Hero() {
         Text(
             buildAnnotatedString {
                 append("ミントと進める\n")
-                withStyle(SpanStyle(color = Palette.grass)) { append("5つの冒険") }
+                withStyle(SpanStyle(color = Palette.grass)) { append("6つの冒険") }
                 append("と、次の扉")
             },
             color = Palette.ink, fontSize = 32.sp, lineHeight = 38.sp, fontFamily = FontFamily.Monospace,
@@ -119,7 +120,7 @@ private fun Hero() {
             "全パートがリアルタイム3D・字幕と音声つき。好きなパートから再生できます。",
             color = Palette.dim, fontSize = 14.sp,
         )
-        Text("エピソード 5 ・ 合計 約3時間10分 ・ BGM 15曲 ・ 次回 PART 6 制作予定",
+        Text("エピソード 6 ・ 合計 約5時間10分 ・ BGM 18曲 ・ 次回 PART 7 制作予定",
             color = Palette.dim, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
     }
 }
@@ -197,14 +198,44 @@ private fun LockedRow() {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("PART 6", Palette.purple)
+                Chip("PART 7", Palette.purple)
                 Text("制作予定", color = Palette.dim, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
             }
-            Text("深淵の門", color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            Text("古代都市の奥で眠っていた、紫に光る門。パート5のあちこちに手がかりが残っています。", color = Palette.dim, fontSize = 13.sp)
-            listOf("海底神殿で手に入れた「海の心」", "古代都市の宝箱の紙切れ「門は、まだ眠っている」", "脱出のとき、遠くで紫に光った門")
+            Text("次の冒険", color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("深淵の主を倒したその先へ。次のパートを制作中です。", color = Palette.dim, fontSize = 13.sp)
+            listOf("公開されたらアプリの更新でお知らせします")
                 .forEach { Row(verticalAlignment = Alignment.CenterVertically) { Pic(Ic.PLAY, 9.dp, Color(0xFFC9B6EF)); Spacer(Modifier.width(6.dp)); Text(it, color = Color(0xFFC9B6EF), fontSize = 12.sp) } }
         }
         Text("LOCKED", color = Palette.purple, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+    }
+}
+
+/** Big "continue watching" card for the part played last, unless it was watched to the end. */
+@Composable
+private fun ContinueCard(onOpen: (Episode) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val tick = LibraryRefresh.tick
+    val last = remember(tick) { ctx.getSharedPreferences("native_resume", android.content.Context.MODE_PRIVATE).getString("last", null) } ?: return
+    val ep = Catalog.episodes.firstOrNull { it.id == last } ?: return
+    val pg = progressOf(ep.id)
+    if (pg.done || pg.frac <= .01f) return
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp).background(Palette.solid)
+            .border(if (focused) 3.dp else 2.dp, if (focused) Palette.gold else Palette.grass, RectangleShape)
+            .clickable(interactionSource = src, indication = null) { onOpen(ep) }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Cover(ep.palette, Catalog.all.indexOf(ep) + 1, Modifier.width(160.dp).aspectRatio(60f / 34f))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("続きから見る", color = Palette.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("${ep.chip}  ${ep.title}", color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            Box(Modifier.fillMaxWidth().height(4.dp).background(Palette.line)) { Box(Modifier.fillMaxWidth(pg.frac).height(4.dp).background(Palette.gold)) }
+            Text("${(pg.frac * 100).toInt()}% まで見ました", color = Palette.dim, fontSize = 12.sp)
+        }
+        Row(Modifier.background(if (focused) Palette.gold else Palette.grass).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pic(Ic.PLAY, 14.dp, Palette.void); Spacer(Modifier.width(6.dp)); Text("再生", color = Palette.void, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        }
     }
 }

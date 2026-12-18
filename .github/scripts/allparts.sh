@@ -22,12 +22,17 @@ PY
 from PIL import Image;import io,base64,sys
 i=Image.open('shots/all/$1.png').convert('RGB');i.thumbnail((960,960));o=io.BytesIO();i.save(o,'JPEG',quality=70);print(base64.b64encode(o.getvalue()).decode())"; echo "::endgroup::"
 }
+# warm-up launch: the very first start on a fresh emulator can lose focus to system dialogs
+adb shell am start -W -n $PKG/.NativeViewerActivity --es part p1 >/dev/null; sleep 30; adb shell input keyevent KEYCODE_BACK; adb shell am force-stop $PKG
 for p in p1 p2 p3 p4 p5 p6; do
   L=${LEN[$p]}
   for f in 0 0.25 0.5 0.75 0.97; do
     s=$(python3 -c "print(int($L*$f))")
     adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.NativeViewerActivity --es part $p --ef seek $s >/dev/null
-    sleep 40; check ${TAG}_${p}_$s
+    sleep 40
+    if ! adb shell dumpsys activity top | grep -q NativeViewer; then  # retry once
+      adb shell am start -W -n $PKG/.NativeViewerActivity --es part $p --ef seek $s >/dev/null; sleep 40; fi
+    check ${TAG}_${p}_$s
     adb shell dumpsys activity top | grep -q NativeViewer || echo "LOST ${TAG}_${p}_$s (player not in front)"
   done
 done

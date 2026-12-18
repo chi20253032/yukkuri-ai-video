@@ -55,14 +55,15 @@ class NativeViewerActivity : Activity(), PlayerHost {
     /** Render resolution follows the quality setting; the surface is scaled up by the compositor. */
     private fun applyQuality() {
         if (!::view.isInitialized) return
-        val k = if (hs.autoLow && pset.quality == 1) .7f else PlayerSettings.SCALE[pset.quality.coerceIn(0, 2)]
+        val k = if (hs.autoLow && pset.autoQ && pset.quality == 1) .7f else PlayerSettings.SCALE[pset.quality.coerceIn(0, 2)]
         val w = view.width; val h = view.height
         if (w > 0 && h > 0) { if (k >= .99f) view.holder.setSizeFromLayout() else view.holder.setFixedSize((w * k).toInt(), (h * k).toInt()) }
     }
     override fun settingsChanged() {
         audio?.musicOn = pset.music; audio?.sfxOn = pset.sfx; narr?.enabled = pset.voice; narr?.rate = pset.speed
         if (!pset.voice) narr?.stop()
-        applyQuality(); hs.showFps = pset.showFps
+        if (!pset.autoQ) hs.autoLow = false
+        applyQuality(); hs.showFps = pset.showFps; hud?.capSize = pset.capSize; hud?.capBg = pset.capBg
         hud?.capOn = pset.caps; hud?.objsOn = pset.objs; info?.capOn = pset.caps; info?.objsOn = pset.objs
     }
 
@@ -109,7 +110,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
     }
 
     override fun onResume() { super.onResume(); view.onResume() }
-    override fun onPause() { super.onPause(); view.onPause(); narr?.stop(); audio?.stopMusic(); if (ui != null) prefs.edit().putFloat(partId, hs.t.toFloat()).apply() }
+    override fun onPause() { super.onPause(); view.onPause(); narr?.stop(); audio?.stopMusic(); if (ui != null) prefs.edit().putFloat(partId, hs.t.toFloat()).putString("last", partId).apply() }
     override fun onDestroy() { super.onDestroy(); narr?.shutdown(); audio?.release() }
 
     /** Gives an effect a source (the nearest mob for mob sounds, else the player) and turns it into volume and pan. */
@@ -137,7 +138,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         var fpsFrames = 0; var fpsT0 = 0L; var slowSecs = 0
         var wx: Weather? = null; var lastStrike = -1.0; var doneSaved = false
         var sim: com.mintplay.mcultimate.engine.Sim? = null
-        var fx: Fx? = null; var acc = 0.0; var last = 0L; var moodKey = ""
+        var lastFrameEnd = 0L; var fx: Fx? = null; var acc = 0.0; var last = 0L; var moodKey = ""
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             if (sim != null) return
@@ -211,13 +212,14 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 val mk = if (playing && !hs.seeking) sm.moodAt(sm.simT) else ""
                 if (mk != moodKey) { moodKey = mk; val tt = sm.simT; runOnUiThread { if (mk.isEmpty()) audio?.stopMusic() else audio?.bgm(mk, tt, true) } }
                 // effective quality: "standard" steps down by itself when the device cannot keep ~24 fps
-                val q = if (hs.autoLow && pset.quality == 1) 2 else pset.quality.coerceIn(0, 2)
+                val q = if (hs.autoLow && pset.autoQ && pset.quality == 1) 2 else pset.quality.coerceIn(0, 2)
+                fx?.density = if (q == 2) .5 else 1.0
                 wr.hq = q <= 1; wr.shadowSize = intArrayOf(2048, 1024, 0)[q]; wr.bloom = q <= 1
                 fpsFrames++; val fnow = SystemClock.uptimeMillis()
                 if (fpsT0 == 0L) fpsT0 = fnow
                 if (fnow - fpsT0 >= 1000) { hs.fpsNow = fpsFrames * 1000.0 / (fnow - fpsT0); fpsFrames = 0; fpsT0 = fnow
                     if (playing && !hs.seeking && sm.simT > seekT + 4) { slowSecs = if (hs.fpsNow < 22) slowSecs + 1 else 0
-                        if (slowSecs >= 4 && !hs.autoLow && pset.quality == 1) { hs.autoLow = true; runOnUiThread { applyQuality() } } } }
+                        if (slowSecs >= 4 && !hs.autoLow && pset.autoQ && pset.quality == 1) { hs.autoLow = true; runOnUiThread { applyQuality() } } } }
                 wr.rebuildDirty(3)
                 val b = sm.bot.b; val sk = sm.world.skyAt(kotlin.math.floor(b.x).toInt(), kotlin.math.floor(b.y + 1).toInt(), kotlin.math.floor(b.z).toInt())
                 val tr = lerp(14.0, 4.0, env.day * sk); val tr2 = if (sm.camFps) tr * 1.2 else tr
@@ -241,6 +243,9 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 wr.render(c, sm.simT, s, w, h, sm.roots, listOf(ff.debris, ff.sparks))
                 if (frameN <= 6) { glFinish(); android.util.Log.i("MU", "frame $frameN render ${SystemClock.uptimeMillis() - fS} ms ${w}x$h") }
                 if (snapMode && frameN == 4) snapFrame()
+                // battery saver: hold the frame rate near 30 fps
+                if (pset.quality == 2) { val el = SystemClock.uptimeMillis() - lastFrameEnd; if (el in 0..31) Thread.sleep(32 - el) }
+                lastFrameEnd = SystemClock.uptimeMillis()
                 return
             }
             val t = (s * 8) % endT
