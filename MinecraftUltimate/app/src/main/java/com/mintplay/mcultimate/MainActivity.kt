@@ -65,4 +65,4 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Episodes that play on the native engine. */
-val NATIVE_PARTS = setOf("p1", "p2", "p3", "p4", "p5", "p6")
+val NATIVE_PARTS = Catalog.episodes.map { it.id }.toSet()

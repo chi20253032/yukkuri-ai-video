@@ -46,10 +46,10 @@ class NativeViewerActivity : Activity(), PlayerHost {
     override fun setPlay(on: Boolean) { playing = on; hs.playing = on; if (!on) narr?.stop() }
     override fun exitPlayer() = finish()
     private val partNum get() = partId.removePrefix("p").toIntOrNull() ?: 1
-    override val nextLabel get() = if (partNum < 6) "次のパートへ" else "ライブラリへ"
+    override val nextLabel get() = if (partNum < Parts.LAST) "次のパートへ" else "ライブラリへ"
     override fun openNext() {
         prefs.edit().putFloat(partId, 0f).apply()
-        if (partNum < 6) startActivity(android.content.Intent(this, NativeViewerActivity::class.java).putExtra("part", "p${partNum + 1}"))
+        if (partNum < Parts.LAST) startActivity(android.content.Intent(this, NativeViewerActivity::class.java).putExtra("part", "p${partNum + 1}"))
         finish()
     }
     /** Render resolution follows the quality setting; the surface is scaled up by the compositor. */
@@ -129,7 +129,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         au.sfx(n, a, vol.toFloat(), pan.toFloat())
     }
 
-    private fun makeSim(pn: Int, world: World, gen: JSONObject, f: Fx): Sim = when (pn) { 2 -> Part2(world, gen, f); 3 -> Part3(world, gen, f); 4 -> Part4(world, gen, f); 5 -> Part5(world, gen, f); 6 -> Part6(world, gen, f); else -> Part1(world, gen, f) }
+    private fun makeSim(pn: Int, world: World, gen: JSONObject, f: Fx): Sim = Parts.make(pn, world, gen, f)
 
     private inner class R(val part: String, val bake: Boolean) : GLSurfaceView.Renderer {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
@@ -152,7 +152,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
             wr = WorldRenderer(assets, world, env); wr.init()
             wx = Weather(pn).also { it.init() }; wr.weather = wx
             wr.pixelRatio = minOf(resources.displayMetrics.density.toDouble(), 1.75)
-            if (!bake && pn <= 6) {
+            if (!bake && pn <= Parts.LAST) {
                 for (d in 1..4) if (assets.list("native")!!.contains("$part.d$d.muw")) assets.open("native/$part.d$d.muw").use { world.loadDim(d, it) }
                 val gen = JSONObject(assets.open("native/$part.gen.json").bufferedReader().readText())
                 val f = Fx(Particles(1500, false), Particles(1500, true)); fx = f

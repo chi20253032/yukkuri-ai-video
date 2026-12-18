@@ -8,7 +8,8 @@ mkdir -p shots/all
 adb install -r -g "$APK"
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
-declare -A LEN=([p1]=1200 [p2]=1200 [p3]=1800 [p4]=3600 [p5]=3600 [p6]=7200)
+declare -A LEN; PARTS=""
+for m in MinecraftUltimate/app/src/main/assets/native/p*.meta.json; do p=$(basename $m .meta.json); LEN[$p]=$(python3 -c "import json,sys;print(int(json.load(open(sys.argv[1]))['end']))" $m); PARTS="$PARTS $p"; done
 check() {  # name: grab two frames 6 s apart; print brightness and change
   adb exec-out screencap -p > shots/all/$1_a.png; sleep 6; adb exec-out screencap -p > shots/all/$1.png
   python3 - shots/all/$1_a.png shots/all/$1.png $1 <<'PY'
@@ -24,7 +25,7 @@ i=Image.open('shots/all/$1.png').convert('RGB');i.thumbnail((960,960));o=io.Byte
 }
 # warm-up launch: the very first start on a fresh emulator can lose focus to system dialogs
 adb shell am start -W -n $PKG/.NativeViewerActivity --es part p1 >/dev/null; sleep 30; adb shell input keyevent KEYCODE_BACK; adb shell am force-stop $PKG
-for p in p1 p2 p3 p4 p5 p6; do
+for p in $PARTS; do
   L=${LEN[$p]}
   for f in 0 0.25 0.5 0.75 0.97; do
     s=$(python3 -c "print(int($L*$f))")

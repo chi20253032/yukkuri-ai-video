@@ -111,7 +111,7 @@ private fun Hero() {
         Text(
             buildAnnotatedString {
                 append("ミントと進める\n")
-                withStyle(SpanStyle(color = Palette.grass)) { append("6つの冒険") }
+                withStyle(SpanStyle(color = Palette.grass)) { append("${Catalog.episodes.size}つの冒険") }
                 append("と、次の扉")
             },
             color = Palette.ink, fontSize = 32.sp, lineHeight = 38.sp, fontFamily = FontFamily.Monospace,
@@ -120,7 +120,7 @@ private fun Hero() {
             "全パートがリアルタイム3D・字幕と音声つき。好きなパートから再生できます。",
             color = Palette.dim, fontSize = 14.sp,
         )
-        Text("エピソード 6 ・ 合計 約5時間10分 ・ BGM 18曲 ・ 次回 PART 7 制作予定",
+        Text("エピソード ${Catalog.episodes.size} ・ 合計 ${totalTime()} ・ BGM ${Catalog.sound.minutes} ・ 次回 PART ${Catalog.episodes.size + 1} 制作予定",
             color = Palette.dim, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
     }
 }
@@ -198,7 +198,7 @@ private fun LockedRow() {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("PART 7", Palette.purple)
+                Chip("PART ${Catalog.episodes.size + 1}", Palette.purple)
                 Text("制作予定", color = Palette.dim, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
             }
             Text("次の冒険", color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -238,4 +238,10 @@ private fun ContinueCard(onOpen: (Episode) -> Unit) {
             Pic(Ic.PLAY, 14.dp, Palette.void); Spacer(Modifier.width(6.dp)); Text("再生", color = Palette.void, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
+}
+
+/** Sum of the episodes' "約N分" labels, e.g. "約5時間10分". */
+private fun totalTime(): String {
+    val m = Catalog.episodes.sumOf { Regex("(\\d+)").find(it.minutes)?.value?.toInt() ?: 0 }
+    return if (m >= 60) "約${m / 60}時間" + (if (m % 60 > 0) "${m % 60}分" else "") else "約${m}分"
 }
