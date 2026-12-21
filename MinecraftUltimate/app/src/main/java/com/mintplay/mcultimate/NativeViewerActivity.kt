@@ -208,7 +208,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 seekFrom = sim!!.simT
             }
             if (target < 0) return false
-            val sm = sim!!; val until = SystemClock.uptimeMillis() + 70; sm.FAST = true
+            val sm = sim!!; val until = SystemClock.uptimeMillis() + 200; sm.FAST = true
             while (sm.simT < target) { sm.simStep(1.0 / 60); rw!!.offer(sm); if (SystemClock.uptimeMillis() > until) break }
             sm.FAST = false; hs.seekP = if (target > seekFrom) ((sm.simT - seekFrom) / (target - seekFrom)).toFloat().coerceIn(0f, 1f) else 1f
             if (sm.simT < target) return true
@@ -314,7 +314,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 if (snapMode && ++drawn == 4) snapFrame()
                 if (photoReq) { photoReq = false
                     val k = 2560.0 / maxOf(w, h); val bmp = runCatching { capture(c, sm.simT, s, (w * k).toInt(), (h * k).toInt(), listOf(ff.debris, ff.sparks)) }.getOrNull()
-                    Thread { val msg = try { PhotoSaver.save(this@NativeViewerActivity, bmp!!).also { records.addPhoto() } } catch (e: Throwable) { android.util.Log.e("MU", "photo", e); "写真を保存できませんでした" }
+                    Thread { val msg = try { PhotoSaver.save(this@NativeViewerActivity, bmp!!).also { records.addPhoto(); android.util.Log.i("MU", "photo saved ${bmp!!.width}x${bmp.height}") } } catch (e: Throwable) { android.util.Log.e("MU", "photo", e); "写真を保存できませんでした" }
                         runOnUiThread { ctl?.showToast(msg, 2600); view.postDelayed({ achieve() }, 2600) } }.start() }
                 if (shots.isNotEmpty() && ++drawn >= 12) { drawn = 0   // preview pictures: let effects settle for a few frames, save, go on
                     val dir = File(getExternalFilesDir(null), "shots").apply { mkdirs() }; val bmp = capture(c, sm.simT, s, 1280, 720, listOf(ff.debris, ff.sparks))

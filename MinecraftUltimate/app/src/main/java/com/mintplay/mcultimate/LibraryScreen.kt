@@ -224,7 +224,7 @@ private fun EpisodeRow(ep: Episode, focusMod: Modifier, onClick: () -> Unit) {
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SceneImage(Scenes.cover(ep.id), ep, Modifier.width(132.dp).aspectRatio(16f / 9f))
+        SceneImage(Scenes.cover(ep.id), ep, Modifier.width(if (LocalTv.current) 160.dp else 132.dp).aspectRatio(16f / 9f))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(ep.chip, if (ep.isSound) Palette.ion else Palette.grass)
@@ -239,11 +239,12 @@ private fun EpisodeRow(ep: Episode, focusMod: Modifier, onClick: () -> Unit) {
                 if (pg.frac > .01f && !pg.done) Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).background(Palette.line)) {
                     Box(Modifier.fillMaxWidth(pg.frac).height(3.dp).background(Palette.gold)) } }
         }
-        Text(
+        if (LocalTv.current) Text(
             if (ep.isSound) "聴く" else "再生",
             color = Palette.void, fontWeight = FontWeight.Bold, fontSize = 14.sp,
             modifier = Modifier.background(if (focused) Palette.gold else Palette.grass).padding(horizontal = 20.dp, vertical = 12.dp),
         )
+        else Pic(if (ep.isSound) Ic.NOTE else Ic.PLAY, 20.dp, Palette.grass)   // the whole card is the button; leave the width to the text
     }
 }
 

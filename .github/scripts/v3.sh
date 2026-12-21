@@ -14,7 +14,7 @@ start() { adb shell am force-stop $PKG; adb logcat -c; adb shell am start -W -n 
 rot() { adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation $1; sleep 4; }
 SZ=$(adb shell wm size | tail -1 | awk '{print $3}'); W=${SZ%x*}; H=${SZ#*x}; [ $W -lt $H ] && { T=$W; W=$H; H=$T; }
 DEN=$(adb shell wm density | tail -1 | awk '{print $3}'); dp() { echo $(( $1 * DEN / 160 )); }
-errs() { adb logcat -d | grep -vE "SHOT" | grep -E "FATAL EXCEPTION|link:|shader|MU +: (photo|err)" -A14 | cut -c1-300 | head -50; echo "LOG:"; adb logcat -d -s MU | cut -c1-220 | grep -E "seek done|SOAK|trim|shot" | tail -40; }
+errs() { adb logcat -d | grep -vE "SHOT" | grep -E "FATAL EXCEPTION|link:|shader|MU +: (photo|err)" -A14 | cut -c1-300 | head -50; echo "LOG:"; adb logcat -d -s MU | cut -c1-220 | grep -E "seek done|SOAK|trim|shot|photo" | tail -40; }
 case $MODE in
   stills)  # preview pictures for the highlights, taken by the app itself: args "part:t,t,t"
     for a in "$@"; do p=${a%%:*}; adb shell am force-stop $PKG; adb shell am start -W -n $NV --es part $p --es shots "${a#*:}" >/dev/null
@@ -41,8 +41,8 @@ case $MODE in
     if [ $TAG = phone ]; then adb shell input tap $((W/2)) $((H/3)); sleep .6; adb shell input tap $((W-$(dp 82))) $(dp 32); shot free1 2; adb shell input swipe $((W/3)) $((H/2)) $((W*2/3)) $((H/3)) 600; shot free2 2
       adb shell input tap $((W/2)) $((H/3)); sleep .6; adb shell input tap $((W-$(dp 34))) $(dp 32); shot photo1 3; adb shell input swipe $((W*2/3)) $((H/2)) $((W/3)) $((H/2)) 600
       adb shell input tap $((W/2-$(dp 90))) $((H-$(dp 44))); adb shell input tap $((W/2-$(dp 90))) $((H-$(dp 44))); adb shell input tap $((W/2-$(dp 90))) $((H-$(dp 44))); shot photo2; adb shell input tap $((W/2)) $((H-$(dp 44))); shot saved 2
-    else key DPAD_DOWN DPAD_UP DPAD_UP; shot focus_top 0; key DPAD_RIGHT DPAD_RIGHT; shot focus_photo 0; key DPAD_CENTER; shot photo1; key DPAD_LEFT DPAD_LEFT DPAD_UP; shot photo2; key DPAD_CENTER; shot saved 2; fi
-    sleep 8; adb shell ls -l /sdcard/Pictures/MinecraftUltimate; for f in $(adb shell ls /sdcard/Pictures/MinecraftUltimate | tr -d '\r'); do adb pull /sdcard/Pictures/MinecraftUltimate/$f shots/photo_out.png; echo "::group::SHOT_photo_out"; jpg shots/photo_out.png 1280 85; echo "::endgroup::"; done ;;
+    else adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_DPAD_UP KEYCODE_DPAD_UP KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_CENTER; shot photo1; key DPAD_LEFT DPAD_LEFT DPAD_UP; shot photo2; key DPAD_CENTER; shot saved 2; fi
+    for i in $(seq 40); do adb logcat -d -s MU | grep -q 'photo saved' && break; sleep 3; done; shot saved2 0; adb shell ls -l /sdcard/Pictures/MinecraftUltimate; for f in $(adb shell ls /sdcard/Pictures/MinecraftUltimate | tr -d '\r'); do adb pull /sdcard/Pictures/MinecraftUltimate/$f shots/photo_out.png; echo "::group::SHOT_photo_out"; jpg shots/photo_out.png 1280 85; echo "::endgroup::"; done ;;
   portrait)
     rot 0; start p5 --ef seek 1620; shot pt_play; adb shell input tap $((H/2)) $(( $(dp 24) + H*9/32 )); shot pt_bar 1; rot 1; shot pt_land 6; rot 0; shot pt_back 6 ;;
   look) [ $TAG = phone ] && LAND=1; for q in "$@"; do start ${q%%:*} --ef seek ${q#*:}; shot look_${q%%:*}_${q#*:} 4; done ;;

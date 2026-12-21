@@ -54,7 +54,8 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
     private val items = ArrayList<Item>(); private var focus: String? = null
     private var dragSeek = false; private var dragT = 0.0; private var downX = 0f; private var downY = 0f; private var panelScroll = 0f; private var scrollStartY = 0f; private var moved = false
 
-    init { isFocusable = true; isFocusableInTouchMode = true }
+    // the system would lay a white film over the whole picture for a focused view when a keyboard or gamepad is used
+    init { isFocusable = true; isFocusableInTouchMode = true; if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); requestFocus() }
     // Pre-IME runs before the framework spends the first D-pad press on leaving touch mode.
     override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
