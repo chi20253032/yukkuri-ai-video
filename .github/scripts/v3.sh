@@ -46,8 +46,16 @@ case $MODE in
   portrait)
     rot 0; start p5 --ef seek 1620; shot pt_play; adb shell input tap $((H/2)) $(( $(dp 24) + H*9/32 )); shot pt_bar 1; rot 1; shot pt_land 6; rot 0; shot pt_back 6 ;;
   look) [ $TAG = phone ] && LAND=1; for q in "$@"; do start ${q%%:*} --ef seek ${q#*:}; shot look_${q%%:*}_${q#*:} 4; done ;;
+  fps) # frames per second, old release against this build with effects on/off, same scene; args part seek
+    curl -sL -o old.apk https://github.com/chi20253032/yukkuri-ai-video/releases/download/mcultimate-v2.0.8/MinecraftUltimate-v2.0.8.apk
+    m() { adb shell dumpsys SurfaceFlinger --timestats -clear -enable >/dev/null; sleep 25; adb shell dumpsys SurfaceFlinger --timestats -dump > ts.txt; python3 -c "
+import re,sys
+b=max(((int(m.group(1)),x.split(chr(10))[0]) for x in open('ts.txt').read().split('layerName = ')[1:] for m in [re.search(r'totalFrames = (\d+)',x)] if m and 'SurfaceView' in x.split(chr(10))[0]),default=(0,''))
+print('FPS',sys.argv[1],b[0]/25,b[1][:50])" "$1"; }
+    rot 1; for x in "new-all 1 rsa" "new-none 1 -" "new-reflect 1 r" "new-rays 1 s" "new-ao 1 a" "new-saver 2 -"; do set -- $1 $2 $x; start $1 --ef seek $2 --ei q $4 --es fx "$5"; rot 1; sleep 4; m $3; done
+    adb uninstall $PKG >/dev/null; adb install -r -g old.apk >/dev/null; adb shell am start -W -n $NV --es part $1 --ef seek $2 >/dev/null; sleep 45; rot 1; sleep 4; m old-auto ;;
   soak) # fast playback for a long stretch: part rate minutes
-    start $1 --ef seek 0 --ef rate $2; for i in $(seq 1 $(($3*2))); do sleep 30; adb shell pidof $PKG >/dev/null || { echo "PROCESS GONE"; break; }; done; shot soak_end 1
+    start $1 --ef seek 0 --ef rate $2; for i in $(seq 1 $(($3*2))); do sleep 30; adb logcat -d -s MU | grep -q 'SOAK t=71[0-9][0-9]\|SOAK t=7200' && break; adb shell pidof $PKG >/dev/null || { echo "PROCESS GONE"; break; }; done; shot soak_end 1
     adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS|Graphics|Native Heap|Java Heap" | head ;;
   update)  # install the last public release, make progress, update in place, progress must survive
     curl -sL -o old.apk https://github.com/chi20253032/yukkuri-ai-video/releases/download/mcultimate-v2.0.8/MinecraftUltimate-v2.0.8.apk

@@ -98,6 +98,8 @@ class NativeViewerActivity : Activity(), PlayerHost {
         view.setEGLContextClientVersion(3)
         view.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
         seekT = intent.getFloatExtra("seek", 0f).toDouble(); traceMode = intent.getBooleanExtra("trace", false); snapMode = intent.getBooleanExtra("snap", false); rate = intent.getFloatExtra("rate", 1f).toDouble()
+        // measuring only (never saved): fixed quality and a chosen set of effects
+        if (intent.hasExtra("q")) { pset.quality = intent.getIntExtra("q", 1); pset.autoQ = false; intent.getStringExtra("fx")?.let { pset.fxReflect = 'r' in it; pset.fxRays = 's' in it; pset.fxAo = 'a' in it } }
         shots = intent.getStringExtra("shots")?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.sorted() ?: emptyList()
         partId = part
         view.preserveEGLContextOnPause = true
@@ -247,7 +249,8 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 if (slow > 0) { slow -= realDt; dt *= if (slow > .5) .28 else 1 - .72 * (slow / .5).coerceIn(0.0, 1.0) }   // the final blow, in slow motion
                 dt *= pset.speed * rate
                 if (playing) { watchAcc += realDt; if (watchAcc >= 10) { records.addWatch(watchAcc.toInt()); watchAcc = 0.0; achieve() } }
-                acc = minOf(acc + dt, .5)
+                if (rate != 1.0 && playing && settle == 0) dt = rate   // long-run check: a fixed stretch of the story per frame
+                acc = if (rate != 1.0) dt else minOf(acc + dt, .5)
                 while (acc >= STEP) { acc -= STEP; sm.simStep(STEP) }
                 if (playing) rw!!.offer(sm)
                 hs.ended = sm.simT >= endT - .05
