@@ -15,11 +15,12 @@ rot() { adb shell settings put system accelerometer_rotation 0; adb shell settin
 SZ=$(adb shell wm size | tail -1 | awk '{print $3}'); W=${SZ%x*}; H=${SZ#*x}; [ $W -lt $H ] && { T=$W; W=$H; H=$T; }
 DEN=$(adb shell wm density | tail -1 | awk '{print $3}'); dp() { echo $(( $1 * DEN / 160 )); }
 errs() { adb logcat -d | grep -vE "SHOT" | grep -E "FATAL EXCEPTION|link:|shader|MU +: (photo|err)" -A14 | cut -c1-300 | head -50; echo "LOG:"; adb logcat -d -s MU | cut -c1-220 | grep -E "seek done|SOAK|trim|shot|photo" | tail -40; }
+[ $MODE = covers ] && { MODE=stills; PX=1280; }
 case $MODE in
   stills)  # preview pictures for the highlights, taken by the app itself: args "part:t,t,t"
     for a in "$@"; do p=${a%%:*}; adb shell am force-stop $PKG; adb shell am start -W -n $NV --es part $p --es shots "${a#*:}" >/dev/null
       D=/sdcard/Android/data/$PKG/files/shots; for i in $(seq 1 240); do adb shell ls $D/$p.done >/dev/null 2>&1 && break; sleep 4; done
-      for f in $(adb shell ls $D | tr -d '\r' | grep "^${p}_"); do adb pull $D/$f shots/$f >/dev/null; echo "::group::SHOT_$f"; jpg shots/$f 640 90; echo "::endgroup::"; done; done ;;
+      for f in $(adb shell ls $D | tr -d '\r' | grep "^${p}_"); do adb pull $D/$f shots/$f >/dev/null; echo "::group::SHOT_$f"; jpg shots/$f ${PX:-640} 90; echo "::endgroup::"; done; done ;;
   home)
     [ $TAG = phone ] && rot 0
     adb shell am start -W -n $PKG/.MainActivity >/dev/null; shot home1 12

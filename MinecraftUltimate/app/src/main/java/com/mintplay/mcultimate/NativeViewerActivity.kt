@@ -152,7 +152,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
         var done = false; var frameN = 0
-        var rw: Rewind? = null; var settle = 0; var settleLog = ""; var target = -1.0; var seekFrom = 0.0; var seekT0 = 0L; var drawn = 0; var sinceSeek = 0.0
+        var rw: Rewind? = null; var settle = 0; var sliceEnd = 0L; var settleLog = ""; var target = -1.0; var seekFrom = 0.0; var seekT0 = 0L; var drawn = 0; var sinceSeek = 0.0
         var watchAcc = 0.0; var bossWas = ""; var slow = 0.0; val introduced = HashSet<String>(); var shotI = 0; var soakT = 0L
         var fpsFrames = 0; var fpsT0 = 0L; var slowSecs = 0
         var wx: Weather? = null; var lastStrike = -1.0; var doneSaved = false
@@ -208,10 +208,13 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 seekFrom = sim!!.simT
             }
             if (target < 0) return false
-            val sm = sim!!; val until = SystemClock.uptimeMillis() + 200; sm.FAST = true
+            val now = SystemClock.uptimeMillis(); val sm = sim!!
+            // where showing a frame itself takes long, do more work per frame
+            val until = now + (if (sliceEnd == 0L) 200L else ((now - sliceEnd) * 2).coerceIn(200, 1500)); sm.FAST = true
             while (sm.simT < target) { sm.simStep(1.0 / 60); rw!!.offer(sm); if (SystemClock.uptimeMillis() > until) break }
-            sm.FAST = false; hs.seekP = if (target > seekFrom) ((sm.simT - seekFrom) / (target - seekFrom)).toFloat().coerceIn(0f, 1f) else 1f
+            sliceEnd = SystemClock.uptimeMillis(); sm.FAST = false; hs.seekP = if (target > seekFrom) ((sm.simT - seekFrom) / (target - seekFrom)).toFloat().coerceIn(0f, 1f) else 1f
             if (sm.simT < target) return true
+            sliceEnd = 0L
             settleLog = "seek done $part $target from $seekFrom in ${SystemClock.uptimeMillis() - seekT0} ms saves=${rw!!.count} err=${rw!!.error}"; settle = 2
             target = -1.0; wr.rebuildDirty(99999); sm.updateCamera(0.0, sm.simT, true); acc = 0.0; last = 0L; sinceSeek = 0.0; bossWas = ""; slow = 0.0
             if (freeCam.on) freeCam.enter()
