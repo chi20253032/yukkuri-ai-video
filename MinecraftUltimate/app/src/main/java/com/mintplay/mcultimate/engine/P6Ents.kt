@@ -76,7 +76,8 @@ class Crawler(val p6: Part6, x: Double, z: Double, y: Double?) : Mob(p6) {
         b.vy -= 26 * dt; b.move(s.world, dt)
         if (b.y < -5) { b.y = s.groundY(b.x, b.z) + .5; b.vy = 0.0 }
         if (mv) ph += dt * 14
-        for (i in 0 until 6) { val (m, side, _) = legs[i]; m.rot.z = side * (.35 + JM.sin(ph + i * 1.7) * (if (mv) .35 else .05)); m.rot.y = JM.sin(ph + i) * (if (mv) .3 else 0.0) }
+        e.amp += ((if (mv) 1.0 else 0.0) - e.amp) * (1 - JM.exp(-dt * 10))
+        for (i in 0 until 6) { val (m, side, _) = legs[i]; m.rot.z = side * (.35 + JM.sin(ph + i * 1.7) * (.05 + .3 * e.amp)); m.rot.y = JM.sin(ph + i) * (.3 * e.amp) }
         e.root.pos.set(b.x, b.y, b.z); e.root.rot.y = yaw
         val hv = if (hurtT > 0) .6 else 0.0; lit.forEach { it.emissive.set(hv, hv * .1, hv * .1) }
         if (!s.FAST) e.shadow?.let { Models.placeShadow(it, s.world, b.x, b.y, b.z) }

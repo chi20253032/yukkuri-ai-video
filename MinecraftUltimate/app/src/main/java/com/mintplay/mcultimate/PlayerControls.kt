@@ -22,13 +22,16 @@ class PlayerSettings(ctx: Context) {
     /** Lets the player drop resolution and shadows by itself when frames run slow. */
     var autoQ = sp.getBoolean("autoq", true)
     var capSize = sp.getInt("capsize", 1); var capBg = sp.getInt("capbg", 2)
-    fun save() = sp.edit().putBoolean("music", music).putBoolean("sfx", sfx).putBoolean("voice", voice).putBoolean("caps", caps)
+    /** Extra picture effects, each can be switched off by itself; [bossFx] = name card and slow motion. */
+    var fxReflect = sp.getBoolean("fx_reflect", true); var fxRays = sp.getBoolean("fx_rays", true); var fxAo = sp.getBoolean("fx_ao", true); var bossFx = sp.getBoolean("boss_fx", true)
+    fun save() = sp.edit().putBoolean("fx_reflect", fxReflect).putBoolean("fx_rays", fxRays).putBoolean("fx_ao", fxAo).putBoolean("boss_fx", bossFx).putBoolean("music", music).putBoolean("sfx", sfx).putBoolean("voice", voice).putBoolean("caps", caps)
         .putBoolean("objs", objs).putFloat("speed", speed.toFloat()).putInt("quality", quality).putBoolean("fps", showFps).putBoolean("autonext", autoNext).putBoolean("autoq", autoQ).putInt("capsize", capSize).putInt("capbg", capBg).apply()
     companion object { val SPEEDS = doubleArrayOf(.5, .75, 1.0, 1.25, 1.5, 2.0); val QUALITY = arrayOf("高画質", "標準", "省電力"); val SCALE = floatArrayOf(1f, .85f, .6f); val CAPSIZE = arrayOf("小", "中", "大"); val CAPBG = arrayOf("なし", "薄い", "濃い") }
 }
 
 interface PlayerHost {
     fun togglePlay(); fun setPlay(on: Boolean); fun seekTo(t: Double); fun exitPlayer(); fun openNext(); fun settingsChanged()
+    fun setFreeCam(on: Boolean); fun orbit(dx: Double, dy: Double); fun zoomCam(k: Double); fun panCam(dx: Double, dy: Double); fun setPhoto(on: Boolean); fun shoot()
     val nextLabel: String
 }
 
@@ -79,6 +82,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
         if (!keep && now - lastTouch > 3200) wantShown = false
         shown += ((if (wantShown || keep) 1f else 0f) - shown) * .25f
         items.clear()
+        if (st.photo) { drawPhoto(c); drawToast(c, now); postInvalidateOnAnimation(); return }
         val a = shown; st.bar = shown
         if (a > .02f) {
             // gradients top and bottom
@@ -86,8 +90,13 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             p.shader = LinearGradient(0f, 0f, 0f, 80 * u, alphaOf(0xB0000000.toInt(), a), 0, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, W, 80 * u, p); p.shader = null
             // top: back + title + chapter
             val bb = RectF(12 * u, 10 * u, 56 * u, 54 * u); button(c, "back", 0, bb, Ic.BACK, a) { host.exitPlayer() }
+            // top right: viewer camera and photo mode
+            val pb = RectF(W - 56 * u, 10 * u, W - 12 * u, 54 * u); button(c, "photo", 0, pb, Ic.CAMERA, a) { openPhoto() }
+            val fb = RectF(W - 104 * u, 10 * u, W - 60 * u, 54 * u); button(c, "free", 0, fb, Ic.ORBIT, a, st.freeCam) { toggleFree() }
+            c.save(); c.clipRect(0f, 0f, W - 110 * u, 60 * u)
             text(c, title, 66 * u, 30 * u, 15f, alphaOf(Color.WHITE, a))
             val ci = chapterAt(if (dragSeek) dragT else st.t); if (ci >= 0) text(c, ui.cards[ci].h, 66 * u, 49 * u, 12f, alphaOf(DIM, a))
+            c.restore()
             // seek bar
             val x0 = seekX0(); val x1 = seekX1(); val sy = seekY(); val tt = if (dragSeek) dragT else st.t
             val fx = x0 + (x1 - x0) * (tt / ui.end).toFloat().coerceIn(0f, 1f)
@@ -116,7 +125,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             text(c, fmt(tt) + " / " + fmt(ui.end), x, by + 5 * u, 14f, alphaOf(Color.WHITE, a))
             if (st.seeking) text(c, "読み込み中…", x + 150 * u, by + 5 * u, 13f, alphaOf(ACCENT, a))
             var rx = W - 16 * u - bs
-            button(c, "set", 2, RectF(rx, by - bs / 2, rx + bs, by + bs / 2), Ic.GEAR, a) { panel = if (panel == Panel.SETTINGS) Panel.NONE else Panel.SETTINGS; focus = "s0" }; rx -= bs + 4 * u
+            button(c, "set", 2, RectF(rx, by - bs / 2, rx + bs, by + bs / 2), Ic.GEAR, a) { panel = if (panel == Panel.SETTINGS) Panel.NONE else Panel.SETTINGS; panelScroll = 0f; focus = "s0" }; rx -= bs + 4 * u
             button(c, "chap", 2, RectF(rx, by - bs / 2, rx + bs, by + bs / 2), Ic.LIST, a) { openChapters() }; rx -= bs + 4 * u
             button(c, "mark", 2, RectF(rx, by - bs / 2, rx + bs, by + bs / 2), Ic.FLAG, a) { addMark() }
             // centre play icon while paused
@@ -126,17 +135,71 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
         }
         when (panel) { Panel.CHAPTERS -> drawChapters(c); Panel.SETTINGS -> drawSettings(c); else -> {} }
         if (prompt != Prompt.NONE) drawPrompt(c)
-        if (now < toastUntil) { tp.textSize = 14 * u; val tw = tp.measureText(toast) + 28 * u
-            p.color = 0xE0101418.toInt(); c.drawRoundRect(W / 2 - tw / 2, 70 * u, W / 2 + tw / 2, 104 * u, 8 * u, 8 * u, p); text(c, toast, W / 2, 92 * u, 14f, Color.WHITE, Paint.Align.CENTER) }
+        drawToast(c, now)
         if (focus != null && items.none { it.id == focus }) focus = null
         postInvalidateOnAnimation()
     }
 
-    private fun button(c: Canvas, id: String, row: Int, r: RectF, ic: Ic, a: Float, act: () -> Unit) {
+    private fun drawToast(c: Canvas, now: Long) {
+        if (now >= toastUntil) return
+        val u = dp; tp.textSize = 14 * u; val tw = tp.measureText(toast) + 28 * u; val x = width / 2f
+        p.color = 0xE0101418.toInt(); c.drawRoundRect(x - tw / 2, 70 * u, x + tw / 2, 104 * u, 8 * u, 8 * u, p); text(c, toast, x, 92 * u, 14f, Color.WHITE, Paint.Align.CENTER)
+    }
+
+    // ---------- viewer camera and photo mode ----------
+    private val touchHint get() = context.packageManager.hasSystemFeature("android.hardware.touchscreen")
+    private fun toggleFree() {
+        val on = !st.freeCam; host.setFreeCam(on)
+        if (on) { focus = null; wantShown = false; lastTouch = 0; showToast(if (touchHint) "自由カメラ：なぞって回す・2本指で拡大" else "自由カメラ：十字キーで回す・決定でメニュー・戻るで終了", 3500) } else showToast("自由カメラを終了しました")
+    }
+    private var camKeys = true
+    private fun openPhoto() { panel = Panel.NONE; host.setPhoto(true); camKeys = true; focus = null; showToast(if (touchHint) "なぞって構図を決めて、丸いボタンで撮影" else "十字キーで構図・決定で撮影・戻るでメニュー", 3500) }
+    private fun closePhoto() { host.setPhoto(false); st.filter = 0; st.hideHero = false; focus = "photo"; poke() }
+    private fun drawPhoto(c: Canvas) {
+        val u = dp; val W = width.toFloat(); val H = height.toFloat(); val y = H - 44 * u
+        p.color = 0xA0000000.toInt(); c.drawRect(0f, H - 88 * u, W, H, p)
+        val sr = 28 * u; val f = focus == "ph_shoot" || camKeys && !touchHint
+        p.color = Color.WHITE; c.drawCircle(W / 2, y, sr, p); p.color = 0xFF101418.toInt(); c.drawCircle(W / 2, y, sr - 4 * u, p); p.color = if (f) ACCENT else Color.WHITE; c.drawCircle(W / 2, y, sr - 7 * u, p)
+        val side = min(130 * u, W / 2 - sr - 22 * u - 52 * u)
+        items.add(Item("ph_close", 50, RectF(10 * u, 10 * u, 54 * u, 54 * u)) { closePhoto() }); val cb = items.removeAt(items.size - 1); button(c, "ph_close", 50, cb.rect, Ic.CLOSE, 1f, act = cb.act)
+        chip(c, "ph_filter", RectF(W / 2 - sr - 14 * u - side, y - 20 * u, W / 2 - sr - 14 * u, y + 20 * u), "色：" + FILTERS[st.filter]) { st.filter = (st.filter + 1) % FILTERS.size }
+        items.add(Item("ph_shoot", 50, RectF(W / 2 - sr, y - sr, W / 2 + sr, y + sr)) { host.shoot() })
+        chip(c, "ph_hero", RectF(W / 2 + sr + 14 * u, y - 20 * u, W / 2 + sr + 14 * u + side, y + 20 * u), if (st.hideHero) "主人公：なし" else "主人公：あり") { st.hideHero = !st.hideHero }
+    }
+    private fun chip(c: Canvas, id: String, r: RectF, label: String, act: () -> Unit) {
+        val f = focus == id; p.color = if (f) 0x66FFFFFF else 0x33FFFFFF; c.drawRoundRect(r, 8 * dp, 8 * dp, p)
+        if (f) { p.style = Paint.Style.STROKE; p.strokeWidth = 2 * dp; p.color = ACCENT; c.drawRoundRect(r, 8 * dp, 8 * dp, p); p.style = Paint.Style.FILL }
+        text(c, label, r.centerX(), r.centerY() + 5 * dp, 13f, Color.WHITE, Paint.Align.CENTER); items.add(Item(id, 50, r, act))
+    }
+    private val FILTERS = arrayOf("ふつう", "あたたかい", "白黒", "映画", "あざやか")
+    private fun camKey(code: Int): Boolean {
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> host.orbit(.14, 0.0); KeyEvent.KEYCODE_DPAD_RIGHT -> host.orbit(-.14, 0.0)
+            KeyEvent.KEYCODE_DPAD_UP -> host.orbit(0.0, .1); KeyEvent.KEYCODE_DPAD_DOWN -> host.orbit(0.0, -.1)
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> host.zoomCam(.88)
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> host.zoomCam(1.14)
+            else -> return false
+        }
+        return true
+    }
+    private fun photoKey(code: Int): Boolean {
+        val center = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) { if (camKeys) { camKeys = false; focus = "ph_filter" } else closePhoto(); return true }
+        if (camKeys) { if (center) host.shoot() else return camKey(code); return true }
+        val row = items.filter { it.row == 50 }.sortedBy { it.rect.centerX() }; val i = row.indexOfFirst { it.id == focus }
+        when {
+            code == KeyEvent.KEYCODE_DPAD_LEFT -> focus = row.getOrNull(max(0, i - 1))?.id; code == KeyEvent.KEYCODE_DPAD_RIGHT -> focus = row.getOrNull(min(row.size - 1, i + 1))?.id
+            code == KeyEvent.KEYCODE_DPAD_UP -> { camKeys = true; focus = null }
+            center -> row.getOrNull(i)?.act?.invoke(); else -> return false
+        }
+        return true
+    }
+
+    private fun button(c: Canvas, id: String, row: Int, r: RectF, ic: Ic, a: Float, on: Boolean = false, act: () -> Unit) {
         val f = focus == id
         p.color = alphaOf(if (f) 0x66FFFFFF else 0x22FFFFFF, a); c.drawRoundRect(r, 8 * dp, 8 * dp, p)
         if (f) { p.style = Paint.Style.STROKE; p.strokeWidth = 2 * dp; p.color = alphaOf(ACCENT, a); c.drawRoundRect(r, 8 * dp, 8 * dp, p); p.style = Paint.Style.FILL }
-        Icons.draw(c, ic, r.centerX(), r.centerY(), r.height() * .48f, alphaOf(Color.WHITE, a))
+        Icons.draw(c, ic, r.centerX(), r.centerY(), r.height() * .48f, alphaOf(if (on) ACCENT else Color.WHITE, a))
         items.add(Item(id, row, r, act))
     }
 
@@ -209,7 +272,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
     private var marks: MutableList<Double> = bmPrefs.getString(title, "")!!.split(',').mapNotNull { it.toDoubleOrNull() }.sorted().toMutableList()
     private fun saveMarks() = bmPrefs.edit().putString(title, marks.joinToString(",") { "%.1f".format(java.util.Locale.US, it) }).apply()
     private var toast = ""; private var toastUntil = 0L
-    private fun showToast(s: String) { toast = s; toastUntil = SystemClock.uptimeMillis() + 1600 }
+    fun showToast(s: String, ms: Long = 1600) { toast = s; toastUntil = SystemClock.uptimeMillis() + ms }
     fun addMark() {
         val t = st.t
         if (marks.any { abs(it - t) < 3 }) { toast = "ここには、しおりがあります"; toastUntil = SystemClock.uptimeMillis() + 1600; return }
@@ -225,10 +288,13 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
         button(c, "pclose", 10, RectF(r.right - 52 * u, 10 * u, r.right - 12 * u, 50 * u), Ic.CLOSE, 1f) { panel = Panel.NONE; focus = "set" }
         val rows = listOf<Triple<String, String, Boolean?>>(Triple("BGM", "", set.music), Triple("効果音", "", set.sfx), Triple("ナレーション", "", set.voice),
             Triple("字幕", "", set.caps), Triple("目標リスト", "", set.objs), Triple("再生速度", fmtSpeed(set.speed), null), Triple("画質", PlayerSettings.QUALITY[set.quality], null), Triple("FPS表示", "", set.showFps), Triple("次のパートを自動再生", "", set.autoNext),
-            Triple("重いとき自動で画質を下げる", "", set.autoQ), Triple("字幕の大きさ", PlayerSettings.CAPSIZE[set.capSize], null), Triple("字幕の背景", PlayerSettings.CAPBG[set.capBg], null))
-        val top = 66 * u; val rh = min(54 * u, (height - top - 10 * u) / rows.size)
+            Triple("重いとき自動で画質を下げる", "", set.autoQ), Triple("字幕の大きさ", PlayerSettings.CAPSIZE[set.capSize], null), Triple("字幕の背景", PlayerSettings.CAPBG[set.capBg], null),
+            Triple("水面の反射", "", set.fxReflect), Triple("光の筋", "", set.fxRays), Triple("物の角の影", "", set.fxAo), Triple("ボスの演出", "", set.bossFx))
+        val top = 62 * u; val rh = 50 * u
+        maxScroll = max(0f, rows.size * rh - (height - top - 10 * u)); panelScroll = panelScroll.coerceIn(0f, maxScroll)
+        c.save(); c.clipRect(r.left, top, r.right, r.bottom)
         for ((i, row) in rows.withIndex()) {
-            val rr = RectF(r.left + 10 * u, top + i * rh, r.right - 10 * u, top + (i + 1) * rh - 6 * u); val f = focus == "s$i"
+            val rr = RectF(r.left + 10 * u, top + i * rh - panelScroll, r.right - 10 * u, top + (i + 1) * rh - 6 * u - panelScroll); val f = focus == "s$i"
             p.color = 0xFF151D22.toInt(); c.drawRoundRect(rr, 6 * u, 6 * u, p)
             if (f) { p.style = Paint.Style.STROKE; p.strokeWidth = 2 * u; p.color = ACCENT; c.drawRoundRect(rr, 6 * u, 6 * u, p); p.style = Paint.Style.FILL }
             text(c, row.first, rr.left + 14 * u, rr.centerY() + 5 * u, 14f, Color.WHITE)
@@ -243,6 +309,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             }
             items.add(Item("s$i", 30 + i, rr) { toggleSetting(i, 1, null) })
         }
+        c.restore()
     }
     private fun fmtSpeed(s: Double) = (if (s == s.toInt().toDouble()) "%.1f" else "%.2f").format(s).trimEnd('0').trimEnd('.') + "倍"
     private fun toggleSetting(i: Int, dir: Int, x: Float?) {
@@ -253,6 +320,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             7 -> set.showFps = !set.showFps
             8 -> set.autoNext = !set.autoNext
             9 -> set.autoQ = !set.autoQ
+            12 -> set.fxReflect = !set.fxReflect; 13 -> set.fxRays = !set.fxRays; 14 -> set.fxAo = !set.fxAo; 15 -> set.bossFx = !set.bossFx
             10 -> { val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; set.capSize = (set.capSize + d + 3) % 3 }
             11 -> { val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; set.capBg = (set.capBg + d + 3) % 3 }
             6 -> { val d = if (x != null && x < panelRect().right - 66 * dp) -1 else dir; set.quality = (set.quality + d + 3) % 3 }
@@ -287,6 +355,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
     // ---------- touch ----------
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val x = e.x; val y = e.y
+        if ((st.photo || st.freeCam && panel == Panel.NONE && prompt == Prompt.NONE) && camTouch(e)) return true
         if (e.actionMasked == MotionEvent.ACTION_DOWN && prompt == Prompt.END && autoNextAt > 0 && items.none { it.row == 40 && it.rect.contains(x, y) }) autoNextAt = -1L
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -296,7 +365,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             MotionEvent.ACTION_MOVE -> {
                 if (abs(x - downX) > 8 * dp || abs(y - downY) > 8 * dp) moved = true
                 if (dragSeek) dragT = tAtX(x)
-                else if (panel == Panel.CHAPTERS && x > panelRect().left) panelScroll = (scrollStartY - (y - downY)).coerceIn(0f, maxScroll)
+                else if (panel != Panel.NONE && x > panelRect().left) panelScroll = (scrollStartY - (y - downY)).coerceIn(0f, maxScroll)
             }
             MotionEvent.ACTION_UP -> {
                 if (dragSeek) { dragSeek = false; host.seekTo(dragT); poke(); return true }
@@ -308,11 +377,34 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
         return true
     }
 
+    private var lx = 0f; private var ly = 0f; private var ld = 0f; private var camDrag = false
+    /** Drags and pinches for the viewer camera; taps on buttons and the seek bar fall through. */
+    private fun camTouch(e: MotionEvent): Boolean {
+        fun mid() { val n = min(2, e.pointerCount); lx = 0f; ly = 0f; for (i in 0 until n) { lx += e.getX(i) / n; ly += e.getY(i) / n }; ld = if (n == 2) kotlin.math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)) else 0f }
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { mid(); camDrag = false; if (st.photo) { downX = e.x; downY = e.y; moved = false; return true } }
+            MotionEvent.ACTION_POINTER_DOWN -> { mid(); camDrag = true; dragSeek = false; moved = true; return true }
+            MotionEvent.ACTION_POINTER_UP -> { val k = if (e.actionIndex == 0) 1 else 0; lx = e.getX(k); ly = e.getY(k); ld = 0f; return true }
+            MotionEvent.ACTION_MOVE -> {
+                if (dragSeek) return false
+                if (!camDrag && (abs(e.x - downX) > 8 * dp || abs(e.y - downY) > 8 * dp)) { camDrag = true; moved = true; mid(); return true }
+                if (!camDrag) return true
+                val ox = lx; val oy = ly; val od = ld; mid()
+                if (e.pointerCount >= 2) { if (od > 0 && ld > 0) { host.zoomCam((od / ld).toDouble()); host.panCam((lx - ox).toDouble() / height, (ly - oy).toDouble() / height) } }
+                else host.orbit((lx - ox) / (110.0 * dp), (ly - oy) / (140.0 * dp))
+                return true
+            }
+            MotionEvent.ACTION_UP -> { if (camDrag) { camDrag = false; return true }; if (st.photo) { items.firstOrNull { it.row == 50 && it.rect.contains(e.x, e.y) }?.act?.invoke(); return true } }
+            MotionEvent.ACTION_CANCEL -> camDrag = false
+        }
+        return false
+    }
+
     private fun tap(x: Float, y: Float) {
         if (prompt != Prompt.NONE) { items.firstOrNull { it.row == 40 && it.rect.contains(x, y) }?.act?.invoke(); return }
         if (panel != Panel.NONE) {
             if (x < panelRect().left) { panel = Panel.NONE; return }
-            val it = items.lastOrNull { it.row >= 10 && it.rect.contains(x, y) } ?: return
+            val it = (items.firstOrNull { it.id == "pclose" && it.rect.contains(x, y) } ?: items.lastOrNull { it.row >= 20 && y > 62 * dp && it.rect.contains(x, y) }) ?: return
             if (it.id.startsWith("s")) toggleSetting(it.id.drop(1).toInt(), 1, x) else it.act()
             return
         }
@@ -325,6 +417,12 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
 
     // ---------- keys (TV remote, keyboard) ----------
     fun key(code: Int): Boolean {
+        if (st.photo) return photoKey(code)
+        if (st.freeCam && panel == Panel.NONE && prompt == Prompt.NONE && focus == null) {
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) { toggleFree(); return true }
+            if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) { poke(); focus = "play"; return true }
+            if (camKey(code)) return true
+        }
         if (prompt == Prompt.END && autoNextAt > 0 && code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER) autoNextAt = -1L
         val center = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
         when (code) {
@@ -370,7 +468,7 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
                 }
                 else -> return false
             }
-            if (panel == Panel.CHAPTERS) items.firstOrNull { it.id == focus }?.rect?.let { rr ->
+            if (panel != Panel.NONE) items.firstOrNull { it.id == focus }?.rect?.let { rr ->
                 val top = 62 * dp; if (rr.top < top) panelScroll -= top - rr.top; if (rr.bottom > height - 10 * dp) panelScroll += rr.bottom - (height - 10 * dp)
                 panelScroll = panelScroll.coerceIn(0f, maxScroll) }
             return true

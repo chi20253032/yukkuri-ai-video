@@ -104,5 +104,17 @@ class World(val W: Int = 128, val D: Int = 128, val H: Int = 64) {
         dirty.fill(true); edited.fill(true)
     }
 
+    /** The kept other dimensions; the stored arrays are never written again, so sharing them is safe. */
+    fun stores() = dimStore.copyOf()
+
+    /** Puts back a saved state and marks only the chunks that differ. */
+    fun restore(d: Int, b: ByteArray, top: IntArray, st: Array<Pair<ByteArray, IntArray>?>) {
+        if (d != DIM) dirty.fill(true) else for (z in 0 until D) for (x in 0 until W) {
+            if (topY[x + W * z] != top[x + W * z]) { for (dx in -1..1) for (dz in -1..1) markDirty(x + dx, z + dz); continue }
+            for (y in 0 until H) { val i = x + W * (z + D * y); if (blocks[i] != b[i]) { for (dx in -1..1) for (dz in -1..1) markDirty(x + dx, z + dz); break } }
+        }
+        DIM = d; b.copyInto(blocks); top.copyInto(topY); st.copyInto(dimStore)
+    }
+
     fun resetToBase() { DIM = 0; dimStore.fill(null); baseBlocks.copyInto(blocks); baseTop.copyInto(topY); dirty.fill(true) }
 }

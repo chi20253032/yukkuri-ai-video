@@ -37,13 +37,25 @@ class NativeViewerActivity : Activity(), PlayerHost {
     private var hud: HudView? = null; private var info: InfoView? = null; private var ctl: PlayerControls? = null; private val pset by lazy { PlayerSettings(this) }; private var narr: Narrator? = null; private var ui: EpisodeUi? = null
     val hs = HudState()
     @Volatile var playing = true
+    val freeCam = FreeCam(); private val records by lazy { Records(this) }
+    @Volatile private var photoReq = false
+    /** Playback rate for the long-run check (extra "rate"). */
+    private var rate = 1.0
+    private var shots: List<Double> = emptyList()
     @Volatile var seekReq = -1.0
     private var partId = "p1"
     private val prefs by lazy { getSharedPreferences("native_resume", MODE_PRIVATE) }
 
-    override fun seekTo(t: Double) { val u = ui ?: return; seekReq = t.coerceIn(0.0, u.end - 1); hs.seeking = true; narr?.stop() }
+    override fun seekTo(t: Double) { val u = ui ?: return; hs.seekP = 0f; hs.seeking = true; seekReq = t.coerceIn(0.0, u.end - 1); narr?.stop() }
     override fun togglePlay() = setPlay(!playing)
     override fun setPlay(on: Boolean) { playing = on; hs.playing = on; if (!on) narr?.stop() }
+    override fun setFreeCam(on: Boolean) { if (on) { freeCam.enter(); records.flag("freecam"); achieve() } else freeCam.on = false; hs.freeCam = on }
+    override fun orbit(dx: Double, dy: Double) = freeCam.rotate(dx, dy)
+    override fun zoomCam(k: Double) = freeCam.zoom(k)
+    override fun panCam(dx: Double, dy: Double) = freeCam.pan(dx, dy)
+    override fun setPhoto(on: Boolean) { if (on) { setPlay(false); if (!freeCam.on) freeCam.enter() } else freeCam.on = hs.freeCam; hs.photo = on }
+    override fun shoot() { photoReq = true }
+    private fun achieve() { for (a in records.check()) runOnUiThread { ctl?.showToast("実績解除  " + a.name, 3200) } }
     override fun exitPlayer() = finish()
     private val partNum get() = partId.removePrefix("p").toIntOrNull() ?: 1
     override val nextLabel get() = if (partNum < Parts.LAST) "次のパートへ" else "ライブラリへ"
@@ -63,7 +75,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         audio?.musicOn = pset.music; audio?.sfxOn = pset.sfx; narr?.enabled = pset.voice; narr?.rate = pset.speed
         if (!pset.voice) narr?.stop()
         if (!pset.autoQ) hs.autoLow = false
-        applyQuality(); hs.showFps = pset.showFps; hud?.capSize = pset.capSize; hud?.capBg = pset.capBg
+        applyQuality(); hs.showFps = pset.showFps; hs.bossFx = pset.bossFx; hud?.capSize = pset.capSize; hud?.capBg = pset.capBg; info?.capSize = pset.capSize; info?.capBg = pset.capBg
         hud?.capOn = pset.caps; hud?.objsOn = pset.objs; info?.capOn = pset.caps; info?.objsOn = pset.objs
     }
 
@@ -85,16 +97,18 @@ class NativeViewerActivity : Activity(), PlayerHost {
         view = GLSurfaceView(this)
         view.setEGLContextClientVersion(3)
         view.setEGLConfigChooser(8, 8, 8, 8, 24, 0)
-        seekT = intent.getFloatExtra("seek", 0f).toDouble(); traceMode = intent.getBooleanExtra("trace", false); snapMode = intent.getBooleanExtra("snap", false)
+        seekT = intent.getFloatExtra("seek", 0f).toDouble(); traceMode = intent.getBooleanExtra("trace", false); snapMode = intent.getBooleanExtra("snap", false); rate = intent.getFloatExtra("rate", 1f).toDouble()
+        shots = intent.getStringExtra("shots")?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.sorted() ?: emptyList()
         partId = part
         view.preserveEGLContextOnPause = true
         view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or2, ob -> if (r - l != or2 - ol || b - t != ob - ot) view.post { applyQuality() } }
         view.setRenderer(R(part, bake))
         val uiFile = "native/$part.ui.json"
-        if (!bake && !traceMode && assets.list("native")!!.contains("$part.ui.json")) {
+        if (!bake && !traceMode && shots.isEmpty() && assets.list("native")!!.contains("$part.ui.json")) {
             val u = EpisodeUi(JSONObject(assets.open(uiFile).bufferedReader().readText())); ui = u
             var resumeAt = -1.0
             if (!intent.hasExtra("seek")) { val r = prefs.getFloat(part, 0f).toDouble(); if (r > 5 && r < u.end - 15) { seekT = r; resumeAt = r } }
+            hs.seeking = true; hs.t = seekT; if (intent.getBooleanExtra("scene", false)) { records.flag("scene") }
             narr = Narrator(this); audio = NativeAudio(this, part + "_")
             val hv = HudView(this, u, hs); hud = hv
             val ep = Catalog.all.firstOrNull { it.id == part }
@@ -110,7 +124,8 @@ class NativeViewerActivity : Activity(), PlayerHost {
     }
 
     override fun onResume() { super.onResume(); view.onResume() }
-    override fun onPause() { super.onPause(); view.onPause(); narr?.stop(); audio?.stopMusic(); if (ui != null) prefs.edit().putFloat(partId, hs.t.toFloat()).putString("last", partId).apply() }
+    override fun onPause() { super.onPause(); view.onPause(); narr?.stop(); audio?.stopMusic(); if (ui != null) prefs.edit().putFloat(partId, (if (hs.seeking && seekReq >= 0) seekReq else hs.t).toFloat()).putString("last", partId).apply() }
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); android.util.Log.i("MU", "trim $level") }
     override fun onDestroy() { super.onDestroy(); narr?.shutdown(); audio?.release() }
 
     /** Gives an effect a source (the nearest mob for mob sounds, else the player) and turns it into volume and pan. */
@@ -119,7 +134,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         val mobSound = n in setOf("groan", "hiss", "roar", "ghast", "fireball", "bosshit", "zdie", "bossdie", "arrow")
         val b = sm.bot.b; var sx = b.x; var sy = b.y + 1; var sz = b.z
         if (mobSound) sm.mobs.minByOrNull { (it.b.x - b.x) * (it.b.x - b.x) + (it.b.z - b.z) * (it.b.z - b.z) }?.let { sx = it.b.x; sy = it.b.y + 1; sz = it.b.z }
-        val c = sm.renderPos; val lk = sm.cam.look
+        val c = if (freeCam.on) freeCam.pos else sm.renderPos; val lk = if (freeCam.on) freeCam.look else sm.cam.look
         val dx = sx - c.x; val dy = sy - c.y; val dz = sz - c.z; val d = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
         var fx = lk.x - c.x; var fz = lk.z - c.z; val fl = kotlin.math.sqrt(fx * fx + fz * fz).coerceAtLeast(1e-6); fx /= fl; fz /= fl
         // right vector of the camera on the ground plane
@@ -135,6 +150,8 @@ class NativeViewerActivity : Activity(), PlayerHost {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
         var done = false; var frameN = 0
+        var rw: Rewind? = null; var target = -1.0; var seekFrom = 0.0; var seekT0 = 0L; var drawn = 0; var sinceSeek = 0.0
+        var watchAcc = 0.0; var bossWas = ""; var slow = 0.0; val introduced = HashSet<String>(); var shotI = 0; var soakT = 0L
         var fpsFrames = 0; var fpsT0 = 0L; var slowSecs = 0
         var wx: Weather? = null; var lastStrike = -1.0; var doneSaved = false
         var sim: com.mintplay.mcultimate.engine.Sim? = null
@@ -153,7 +170,9 @@ class NativeViewerActivity : Activity(), PlayerHost {
             wx = Weather(pn).also { it.init() }; wr.weather = wx
             wr.pixelRatio = minOf(resources.displayMetrics.density.toDouble(), 1.75)
             if (!bake && pn <= Parts.LAST) {
-                for (d in 1..4) if (assets.list("native")!!.contains("$part.d$d.muw")) assets.open("native/$part.d$d.muw").use { world.loadDim(d, it) }
+                // the other dimensions unpack side by side
+                val names = assets.list("native")!!.toSet()
+                (1..4).filter { "$part.d$it.muw" in names }.map { d -> Thread { assets.open("native/$part.d$d.muw").use { world.loadDim(d, it) } }.apply { start() } }.forEach { it.join() }
                 val gen = JSONObject(assets.open("native/$part.gen.json").bufferedReader().readText())
                 val f = Fx(Particles(1500, false), Particles(1500, true)); fx = f
                 if (traceMode) {
@@ -166,10 +185,50 @@ class NativeViewerActivity : Activity(), PlayerHost {
                     val dir = File(getExternalFilesDir(null), "m1"); dir.mkdirs(); File(dir, "trace.json").writeText(arr.toString()); File(dir, "done").writeText("1")
                     runOnUiThread { finish() }; return
                 }
-                val tS = SystemClock.uptimeMillis(); android.util.Log.i("MU", "seek start $part $seekT")
-                sim = makeSim(pn, world, gen, f).also { it.sfxHook = { n, a -> if (playing) placeSfx(it, n, a) };  it.resetSim(); env.hook = { tt -> it.envHook(tt) }; it.FAST = true; while (it.simT < seekT) it.simStep(1.0 / 60); it.FAST = false; wr.rebuildDirty(99999); it.updateCamera(0.0, it.simT, true) }
-                android.util.Log.i("MU", "seek done ${SystemClock.uptimeMillis() - tS} ms")
+                rw = Rewind(maxOf(20.0, endT / 60))
+                sim = makeSim(pn, world, gen, f).also { attach(it); it.resetSim() }
+                if (seekReq < 0) seekReq = if (shots.isNotEmpty()) shots[0] else seekT
             }
+        }
+
+        /** Connects a (new or restored) simulation to sound and sky. */
+        fun attach(sm: Sim) { sm.sfxHook = { n, a -> if (playing) placeSfx(sm, n, a) }; env.hook = { tt -> sm.envHook(tt) } }
+
+        /** Works on a pending seek for a slice of time; true while it is still running. */
+        fun seekSlice(): Boolean {
+            val sr = seekReq
+            if (sr >= 0) {
+                seekReq = -1.0; target = sr; hs.seeking = true; seekT0 = SystemClock.uptimeMillis(); fx!!.debris.clear(); fx!!.sparks.clear()
+                if (moodKey.isNotEmpty()) { moodKey = ""; runOnUiThread { audio?.stopMusic() } }
+                val cur = sim!!; val best = rw!!.best(sr)
+                // go on from here when that is nearest, else from the closest saved moment, else from the start
+                if (sr < cur.simT || best > cur.simT + 1) { val s = if (best >= 0) rw!!.restore(sr) else null; if (s != null) { sim = s; attach(s) } else if (sr < cur.simT) cur.resetSim() }
+                seekFrom = sim!!.simT
+            }
+            if (target < 0) return false
+            val sm = sim!!; val until = SystemClock.uptimeMillis() + 70; sm.FAST = true
+            while (sm.simT < target) { sm.simStep(1.0 / 60); rw!!.offer(sm); if (SystemClock.uptimeMillis() > until) break }
+            sm.FAST = false; hs.seekP = if (target > seekFrom) ((sm.simT - seekFrom) / (target - seekFrom)).toFloat().coerceIn(0f, 1f) else 1f
+            if (sm.simT < target) return true
+            android.util.Log.i("MU", "seek done $part $target from $seekFrom in ${SystemClock.uptimeMillis() - seekT0} ms saves=${rw!!.count} err=${rw!!.error}")
+            target = -1.0; wr.rebuildDirty(99999); sm.updateCamera(0.0, sm.simT, true); acc = 0.0; last = 0L; sinceSeek = 0.0; bossWas = ""; slow = 0.0
+            if (freeCam.on) freeCam.enter()
+            ui?.let { narr?.resync(it, sm.simT) }; if (seekReq < 0) hs.seeking = false
+            return false
+        }
+
+        /** Renders the current view into its own target and returns it (photo mode, preview pictures). */
+        fun capture(c: CamState, t: Double, s: Double, cw: Int, ch: Int, parts: List<Particles>): Bitmap {
+            val tx = IntArray(1); val fb = IntArray(1); glGenTextures(1, tx, 0); glBindTexture(GL_TEXTURE_2D, tx[0])
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, cw, ch, 0, GL_RGBA, GL_UNSIGNED_BYTE, null)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glGenFramebuffers(1, fb, 0); glBindFramebuffer(GL_FRAMEBUFFER, fb[0])
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tx[0], 0)
+            wr.hq = true; wr.shadowSize = 2048; wr.bloom = true; wr.fxReflect = true; wr.fxRays = true; wr.fxAo = true
+            wr.outFbo = fb[0]; wr.render(c, t, s, cw, ch, sim!!.roots, parts); wr.outFbo = 0
+            glBindFramebuffer(GL_FRAMEBUFFER, fb[0]); val px = ByteBuffer.allocateDirect(cw * ch * 4); glPixelStorei(GL_PACK_ALIGNMENT, 1); glReadPixels(0, 0, cw, ch, GL_RGBA, GL_UNSIGNED_BYTE, px)
+            glBindFramebuffer(GL_FRAMEBUFFER, 0); glDeleteFramebuffers(1, fb, 0); glDeleteTextures(1, tx, 0)
+            val bmp = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888); px.rewind(); bmp.copyPixelsFromBuffer(px)
+            return Bitmap.createBitmap(bmp, 0, 0, cw, ch, android.graphics.Matrix().apply { preScale(1f, -1f) }, false)
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) { w = width; h = height }
@@ -177,27 +236,22 @@ class NativeViewerActivity : Activity(), PlayerHost {
         override fun onDrawFrame(gl: GL10?) {
             if (bake) { if (!done) { done = true; bakeViews(); runOnUiThread { finish() } }; return }
             val s = (SystemClock.uptimeMillis() - t0) / 1000.0
+            if (sim != null && seekSlice()) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glClearColor(.03f, .04f, .05f, 1f); glClear(GL_COLOR_BUFFER_BIT); return }
             val sm = sim
             if (frameN++ % 300 == 0) android.util.Log.i("MU", "frame $frameN sim=${sm != null} t=${sm?.simT}")
             if (sm != null) {
                 val STEP = 1.0 / 60
-                val sr = seekReq
-                if (sr >= 0) {
-                    seekReq = -1.0; fx!!.debris.clear(); fx!!.sparks.clear()
-                    // forward seeks continue from here; only a jump back replays from the start
-                    if (sr < sm.simT) sm.resetSim()
-                    sm.FAST = true
-                    while (sm.simT < sr) sm.simStep(STEP)
-                    sm.FAST = false; wr.rebuildDirty(99999); sm.updateCamera(0.0, sm.simT, true); acc = 0.0
-                    narr?.resync(ui!!, sm.simT); hs.seeking = false
-                }
                 val now = SystemClock.uptimeMillis(); var dt = if (last == 0L) 0.0 else minOf((now - last) / 1000.0, .1); last = now
                 if (!playing) dt = 0.0
-                dt *= pset.speed
+                val realDt = dt; sinceSeek += realDt
+                if (slow > 0) { slow -= realDt; dt *= if (slow > .5) .28 else 1 - .72 * (slow / .5).coerceIn(0.0, 1.0) }   // the final blow, in slow motion
+                dt *= pset.speed * rate
+                if (playing) { watchAcc += realDt; if (watchAcc >= 10) { records.addWatch(watchAcc.toInt()); watchAcc = 0.0; achieve() } }
                 acc = minOf(acc + dt, .5)
                 while (acc >= STEP) { acc -= STEP; sm.simStep(STEP) }
+                if (playing) rw!!.offer(sm)
                 hs.ended = sm.simT >= endT - .05
-                if (hs.ended && !doneSaved) { doneSaved = true; prefs.edit().putBoolean("done_" + part, true).apply() }
+                if (hs.ended && !doneSaved) { doneSaved = true; prefs.edit().putBoolean("done_" + part, true).apply(); achieve() }
                 if (sm.simT >= endT) { sm.simT = endT; if (playing) runOnUiThread { if (playing) togglePlay() } }
                 sm.updateCamera(dt, sm.simT, false)
                 val ff = fx!!; ff.debris.update(dt); ff.sparks.update(dt)
@@ -207,18 +261,27 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 hs.mined = sm.stats["mined"] ?: 0; hs.placed = sm.stats["placed"] ?: 0; hs.kills = sm.stats["kills"] ?: 0; hs.diamonds = sm.stats["diamonds"] ?: 0
                 hs.bx = kotlin.math.floor(sm.bot.b.x).toInt(); hs.by = kotlin.math.floor(sm.bot.b.y).toInt(); hs.bz = kotlin.math.floor(sm.bot.b.z).toInt()
                 sm.overlay(sm.simT).let { o -> hs.dark = o?.dark ?: 0.0; hs.curse = o?.curse ?: 0.0; hs.whiteF = o?.flash ?: 0.0; hs.warp = o?.warp ?: 0.0; hs.alert = o?.alert ?: -1.0 }
-                val bb = sm.bossBar(sm.simT); hs.bossFrac = bb?.second ?: -1.0; hs.bossName = bb?.first ?: ""
+                if (freeCam.on) { freeCam.update(sm, realDt.coerceAtLeast(if (playing) 0.0 else 1.0 / 60)); sm.bot.ent.head.visible = true; if (sm.hideBodyFps) sm.bot.ent.root.visible = true }
+                val eye = if (freeCam.on) freeCam.pos else sm.renderPos; val eyeL = if (freeCam.on) freeCam.look else sm.cam.look
+                val bb = sm.bossBar(sm.simT)
+                // boss entrances get a name card; a defeat seen live gets slow motion and goes into the records
+                if (bb != null && bb.first != bossWas) { if (sinceSeek > 1 && playing && introduced.add(bb.first)) hs.introAt = SystemClock.uptimeMillis(); hs.introName = bb.first; bossWas = bb.first }
+                else if (bb == null && bossWas.isNotEmpty()) { if (playing && sm.mobs.any { !it.alive() && it.maxHp >= 60 && it.dead < 1 }) { if (pset.bossFx) slow = 1.9; records.addBoss(bossWas); achieve() }; bossWas = "" }
+                hs.bossFrac = bb?.second ?: -1.0; hs.bossName = bb?.first ?: ""
                 ui?.let { u -> narr?.update(u, sm.simT, playing && !hs.seeking) }
                 val mk = if (playing && !hs.seeking) sm.moodAt(sm.simT) else ""
                 if (mk != moodKey) { moodKey = mk; val tt = sm.simT; runOnUiThread { if (mk.isEmpty()) audio?.stopMusic() else audio?.bgm(mk, tt, true) } }
                 // effective quality: "standard" steps down by itself when the device cannot keep ~24 fps
                 val q = if (hs.autoLow && pset.autoQ && pset.quality == 1) 2 else pset.quality.coerceIn(0, 2)
                 fx?.density = if (q == 2) .5 else 1.0
-                wr.hq = q <= 1; wr.shadowSize = intArrayOf(2048, 1024, 0)[q]; wr.bloom = q <= 1
+                wr.hq = q <= 1; wr.shadowSize = intArrayOf(2048, 1024, 0)[q]; wr.bloom = q <= 1 || hs.photo
+                wr.fxReflect = pset.fxReflect && q <= 1; wr.fxRays = pset.fxRays && q <= 1; wr.fxAo = pset.fxAo && q <= 1; wr.filter = if (hs.photo) hs.filter else 0
+                val hide = hs.photo && hs.hideHero; if (hide) sm.bot.ent.root.visible = false else if (hs.photo) sm.bot.ent.root.visible = true
+                if (hs.photo) sm.bot.ent.shadow?.visible = !hide
                 fpsFrames++; val fnow = SystemClock.uptimeMillis()
                 if (fpsT0 == 0L) fpsT0 = fnow
                 if (fnow - fpsT0 >= 1000) { hs.fpsNow = fpsFrames * 1000.0 / (fnow - fpsT0); fpsFrames = 0; fpsT0 = fnow
-                    if (playing && !hs.seeking && sm.simT > seekT + 4) { slowSecs = if (hs.fpsNow < 22) slowSecs + 1 else 0
+                    if (playing && !hs.seeking && sinceSeek > 4) { slowSecs = if (hs.fpsNow < 22 && !hs.photo) slowSecs + 1 else 0
                         if (slowSecs >= 4 && !hs.autoLow && pset.autoQ && pset.quality == 1) { hs.autoLow = true; runOnUiThread { applyQuality() } } } }
                 wr.rebuildDirty(3)
                 val b = sm.bot.b; val sk = sm.world.skyAt(kotlin.math.floor(b.x).toInt(), kotlin.math.floor(b.y + 1).toInt(), kotlin.math.floor(b.z).toInt())
@@ -226,23 +289,33 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 val L = wr.lights
                 L[0] = b.x.toFloat(); L[1] = (b.y + 1.6).toFloat(); L[2] = b.z.toFloat(); L[3] = tr2.toFloat()
                 wr.ents.torchPos.set(b.x, b.y + 1.6, b.z); wr.ents.torchDist = maxOf(tr2, 1.0); wr.ents.torchI = if (tr2 > 6) 1.3 else .3
-                env.apply(sm.simT, sm.world.DIM, sm.renderPos.y, 0.0, sk)
-                audio?.let { au -> val cx = kotlin.math.floor(sm.renderPos.x).toInt(); val cy = kotlin.math.floor(sm.renderPos.y).toInt(); val cz = kotlin.math.floor(sm.renderPos.z).toInt()
+                env.apply(sm.simT, sm.world.DIM, eye.y, 0.0, sk)
+                audio?.let { au -> val cx = kotlin.math.floor(eye.x).toInt(); val cy = kotlin.math.floor(eye.y).toInt(); val cz = kotlin.math.floor(eye.z).toInt()
                     au.underwater = runCatching { sm.world.id(cx, cy, cz) == com.mintplay.mcultimate.engine.B.WATER }.getOrDefault(false)
                     au.cave = sm.world.DIM == 0 && sm.world.skyAt(cx, cy, cz) < .15 }
                 wx?.let { w -> w.update(sm.simT, if (sm.world.DIM == 0) sk else 0.0); w.tint(env); hs.flash = w.flash
                     if (w.strikeAt >= 0 && w.strikeAt != lastStrike) { lastStrike = w.strikeAt
                         if (playing && !hs.seeking) runOnUiThread { view.postDelayed({ if (playing) audio?.sfx("boom", null) }, 450) } } }
-                val rp = sm.renderPos
+                val rp = eye
                 val ls = sm.lamps.sortedBy { (it.x - rp.x) * (it.x - rp.x) + (it.y - rp.y) * (it.y - rp.y) + (it.z - rp.z) * (it.z - rp.z) }
                 for (j in 0 until 7) { val o = (j + 1) * 4
                     if (j < ls.size) { val q = ls[j]; L[o] = (q.x + .5f); L[o + 1] = (q.y + .5f); L[o + 2] = (q.z + .5f); L[o + 3] = q.r.toFloat() }
                     else { L[o] = 0f; L[o + 1] = 0f; L[o + 2] = 0f; L[o + 3] = 0f } }
-                val c = CamState(sm.renderPos, sm.cam.look, sm.cam.fov)
+                val zoom = if (slow > 0 && !freeCam.on) 1 - .16 * sstep(0.0, .6, slow) else 1.0
+                val c = CamState(eye, eyeL, if (freeCam.on) 62.0 else sm.cam.fov * zoom)
                 val fS = SystemClock.uptimeMillis()
                 wr.render(c, sm.simT, s, w, h, sm.roots, listOf(ff.debris, ff.sparks))
                 if (frameN <= 6) { glFinish(); android.util.Log.i("MU", "frame $frameN render ${SystemClock.uptimeMillis() - fS} ms ${w}x$h") }
-                if (snapMode && frameN == 4) snapFrame()
+                if (snapMode && ++drawn == 4) snapFrame()
+                if (photoReq) { photoReq = false
+                    val k = 2560.0 / maxOf(w, h); val bmp = runCatching { capture(c, sm.simT, s, (w * k).toInt(), (h * k).toInt(), listOf(ff.debris, ff.sparks)) }.getOrNull()
+                    Thread { val msg = try { PhotoSaver.save(this@NativeViewerActivity, bmp!!).also { records.addPhoto() } } catch (e: Throwable) { android.util.Log.e("MU", "photo", e); "写真を保存できませんでした" }
+                        runOnUiThread { ctl?.showToast(msg, 2600); view.postDelayed({ achieve() }, 2600) } }.start() }
+                if (shots.isNotEmpty() && ++drawn >= 12) { drawn = 0   // preview pictures: let effects settle for a few frames, save, go on
+                    val dir = File(getExternalFilesDir(null), "shots").apply { mkdirs() }; val bmp = capture(c, sm.simT, s, 1280, 720, listOf(ff.debris, ff.sparks))
+                    File(dir, "${part}_${shots[shotI].toInt()}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }; android.util.Log.i("MU", "shot $part ${shots[shotI]}")
+                    if (++shotI < shots.size) seekReq = shots[shotI] else { File(dir, "$part.done").writeText("1"); shots = emptyList(); runOnUiThread { finish() } } }
+                if (rate != 1.0 && now - soakT > 30000) { soakT = now; android.util.Log.i("MU", "SOAK t=${sm.simT.toInt()} pss=${android.os.Debug.getPss() / 1024}MB java=${(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576}MB fps=${"%.1f".format(hs.fpsNow)} saves=${rw!!.count} err=${rw!!.error} roots=${sm.roots.size}") }
                 // battery saver: hold the frame rate near 30 fps
                 if (pset.quality == 2) { val el = SystemClock.uptimeMillis() - lastFrameEnd; if (el in 0..31) Thread.sleep(32 - el) }
                 lastFrameEnd = SystemClock.uptimeMillis()

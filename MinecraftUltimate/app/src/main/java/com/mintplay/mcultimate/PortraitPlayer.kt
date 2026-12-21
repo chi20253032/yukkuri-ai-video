@@ -42,8 +42,8 @@ class InfoView(ctx: Context, val ui: EpisodeUi, val st: HudState, val title: Str
     private val dp = ctx.resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
-    var capOn = true; var objsOn = true
-    private var capText = ""; private var capLayout: StaticLayout? = null
+    var capOn = true; var objsOn = true; var capSize = 1; var capBg = 2
+    private var capFs = 0f; private var capText = ""; private var capLayout: StaticLayout? = null
 
     private fun text(c: Canvas, s: String, x: Float, y: Float, size: Float, col: Int, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT) {
         tp.textSize = size * dp; tp.color = col; tp.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT; tp.textAlign = align; c.drawText(s, x, y, tp)
@@ -62,14 +62,15 @@ class InfoView(ctx: Context, val ui: EpisodeUi, val st: HudState, val title: Str
         val li = ui.lineAt(t)
         if (capOn) {
             val s = if (li >= 0 && t < ui.lines[li].t + ui.lines[li].dur + 2.5) ui.lines[li].text else ""
-            if (s != capText || capLayout == null || capLayout!!.width != (W - 2 * pad - 24 * u).toInt()) {
-                capText = s; tp.textSize = 19 * u; tp.typeface = Typeface.DEFAULT_BOLD; tp.textAlign = Paint.Align.LEFT; tp.color = Color.WHITE
+            val fs = floatArrayOf(15f, 19f, 25f)[capSize.coerceIn(0, 2)] * u
+            if (fs != capFs || s != capText || capLayout == null || capLayout!!.width != (W - 2 * pad - 24 * u).toInt()) {
+                capText = s; capFs = fs; tp.textSize = fs; tp.typeface = Typeface.DEFAULT_BOLD; tp.textAlign = Paint.Align.LEFT; tp.color = Color.WHITE
                 capLayout = StaticLayout.Builder.obtain(s, 0, s.length, tp, max(1, (W - 2 * pad - 24 * u).toInt())).setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(4 * u, 1f).build()
             }
             val lay = capLayout!!; val bh = max(64 * u, lay.height + 24 * u)
-            p.color = 0xFF151D26.toInt(); c.drawRoundRect(pad, y, W - pad, y + bh, 10 * u, 10 * u, p)
+            p.color = intArrayOf(0, 0x80151D26.toInt(), 0xFF151D26.toInt())[capBg.coerceIn(0, 2)]; c.drawRoundRect(pad, y, W - pad, y + bh, 10 * u, 10 * u, p)
             p.color = 0xFF5BE38C.toInt(); c.drawRect(pad, y + 10 * u, pad + 3 * u, y + bh - 10 * u, p)
-            if (capText.isNotEmpty()) { tp.textSize = 19 * u; tp.typeface = Typeface.DEFAULT_BOLD; tp.color = Color.WHITE; c.save(); c.translate(pad + 14 * u, y + 12 * u); lay.draw(c); c.restore() }
+            if (capText.isNotEmpty()) { tp.textSize = fs; tp.typeface = Typeface.DEFAULT_BOLD; tp.color = Color.WHITE; c.save(); c.translate(pad + 14 * u, y + 12 * u); lay.draw(c); c.restore() }
             y += bh + 22 * u
         }
         if (objsOn) {

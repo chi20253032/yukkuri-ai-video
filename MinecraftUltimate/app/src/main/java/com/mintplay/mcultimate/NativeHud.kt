@@ -16,6 +16,8 @@ class HudState {
     @Volatile var counts = IntArray(9); @Volatile var labels = Array(9) { "" }; @Volatile var tiers = IntArray(9); @Volatile var mined = 0; @Volatile var placed = 0; @Volatile var kills = 0; @Volatile var diamonds = 0
     @Volatile var bossFrac = -1.0; @Volatile var bossName = ""; @Volatile var fps = false; @Volatile var hurt = 0.0; @Volatile var day = 1.0
     @Volatile var flash = 0.0; @Volatile var fpsNow = 0.0; @Volatile var showFps = false; @Volatile var autoLow = false; @Volatile var bar = 0f; @Volatile var ended = false; @Volatile var playing = true; @Volatile var seeking = false; @Volatile var bx = 0; @Volatile var by = 0; @Volatile var bz = 0
+    /** Seek progress 0..1, viewer camera, photo mode and its look, boss name card. */
+    @Volatile var seekP = 0f; @Volatile var freeCam = false; @Volatile var photo = false; @Volatile var filter = 0; @Volatile var hideHero = false; @Volatile var introAt = 0L; @Volatile var introName = ""; @Volatile var bossFx = true
     @Volatile var dark = 0.0; @Volatile var curse = 0.0; @Volatile var whiteF = 0.0; @Volatile var warp = 0.0; @Volatile var alert = -1.0
 }
 
@@ -90,6 +92,13 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
         val bar = if (portrait) 0f else st.bar
         val showObjs = objsOn && !portrait; val showCap = capOn && !portrait
         val cine = ui.cineAt(t)
+        if (st.seeking) {   // the picture is not ready: show how far the jump has got
+            c.drawColor(0xFF080B0E.toInt()); val bw = min(W * .5f, 280 * u); val y = H / 2
+            text(c, "読み込み中  ${(st.seekP * 100).toInt()}%", W / 2, y - 14 * u, 15f, Color.WHITE, Paint.Align.CENTER)
+            p.color = 0xFF26323A.toInt(); c.drawRect(W / 2 - bw / 2, y, W / 2 + bw / 2, y + 5 * u, p); p.color = 0xFF8EE060.toInt(); c.drawRect(W / 2 - bw / 2, y, W / 2 - bw / 2 + bw * st.seekP, y + 5 * u, p)
+            postInvalidateOnAnimation(); return
+        }
+        if (st.photo) { postInvalidateOnAnimation(); return }
         // soft vignette (cinematic look the web version does not have)
         if (vigW != W || vigH != H) { vigW = W; vigH = H; vig.shader = RadialGradient(W / 2, H / 2, max(W, H) * .72f, intArrayOf(0, 0, 0x55000000), floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP) }
         c.drawRect(0f, 0f, W, H, vig)
@@ -185,6 +194,14 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
             text(c, "静か", ax, ay + 22 * u, 9f, 0xB3BBFFFF.toInt(), Paint.Align.LEFT, false)
             text(c, "注意", W / 2, ay + 22 * u, 9f, 0xB3BBFFFF.toInt(), Paint.Align.CENTER, false)
             text(c, "危険", ax + aw, ay + 22 * u, 9f, 0xB3BBFFFF.toInt(), Paint.Align.RIGHT, false)
+        }
+        val ia = android.os.SystemClock.uptimeMillis() - st.introAt
+        if (st.bossFx && ia in 0..3200) {   // boss entrance: a dark band with the name
+            val a = (min(ia / 350f, (3200 - ia) / 600f)).coerceIn(0f, 1f); val y = H * .4f; val hh = 34 * u
+            p.shader = LinearGradient(0f, 0f, W, 0f, intArrayOf(0, Color.argb((a * 215).toInt(), 10, 4, 8), Color.argb((a * 215).toInt(), 10, 4, 8), 0), floatArrayOf(0f, .25f, .75f, 1f), Shader.TileMode.CLAMP); c.drawRect(0f, y - hh, W, y + hh, p); p.shader = null
+            val lw = W * .3f * min(1f, ia / 700f); p.color = Color.argb((a * 255).toInt(), 230, 70, 70); c.drawRect(W / 2 - lw, y - hh, W / 2 + lw, y - hh + 2 * u, p); c.drawRect(W / 2 - lw, y + hh - 2 * u, W / 2 + lw, y + hh, p)
+            text(c, "BOSS", W / 2, y - 14 * u, 11f, Color.argb((a * 255).toInt(), 255, 140, 140), Paint.Align.CENTER, false)
+            text(c, st.introName, W / 2, y + 16 * u, 26f, Color.argb((a * 255).toInt(), 255, 255, 255), Paint.Align.CENTER, false)
         }
         if (st.showFps) {
             val f = st.fpsNow; val col = if (f >= 50) 0xFF8CF08C.toInt() else if (f >= 28) 0xFFFFD54F.toInt() else 0xFFFF6E6E.toInt()

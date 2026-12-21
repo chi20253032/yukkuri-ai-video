@@ -98,6 +98,8 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
     val W = world.W; val D = world.D; val H = world.H
     var simT = 0.0; var simClock = 0.0; var DT = 1.0 / 60
     var FAST = false
+    /** Trace comparison only: the random camera shake would differ between two runs. */
+    var steadyCam = false
     var rngS = Mulberry(4242)
     val bot = Bot()
     val mobs = ArrayList<Mob>(); val pigs = ArrayList<Pig>(); val arrows = ArrayList<Arrow>(); val pending = ArrayList<Pending>()
@@ -316,7 +318,7 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
             if (m.face) m.yaw += clamp(JM.angDiff(m.yaw, JM.atan2(t.x - b.x, t.z - b.z)), -6 * dt, 6 * dt)
             b.vy -= 26 * dt; if (b.vy < -40) b.vy = -40.0; b.move(world, dt)
             Models.animHumanoid(m.ent, dt, mv && b.onGround, 1.2, if (m.arms) "work" else "idle", simClock)
-            m.ent.root.pos.set(b.x, b.y, b.z); m.ent.root.rot.y = m.yaw
+            m.ent.root.pos.set(b.x, b.y, b.z); m.ent.root.rot.y = if (FAST) m.yaw else Models.turn(m.ent, m.yaw, dt)
             val hv2 = if (m.hurtT > 0) .55 else 0.0; if (hv2 != 0.0 || m.tinted) Models.tint(m.ent, hv2); m.tinted = hv2 > 0
             if (!FAST) m.ent.shadow?.let { Models.placeShadow(it, world, b.x, b.y, b.z) }
             return
@@ -334,7 +336,7 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
         b.move(world, dt)
         if (b.y < -5) { b.y = groundY(b.x, b.z) + .5; b.vy = 0.0 }
         Models.animHumanoid(m.ent, dt, moving && b.onGround, m.speed * 1.2, "zombie", simClock)
-        m.ent.root.pos.set(b.x, b.y, b.z); m.ent.root.rot.y = m.yaw
+        m.ent.root.pos.set(b.x, b.y, b.z); m.ent.root.rot.y = if (FAST) m.yaw else Models.turn(m.ent, m.yaw, dt)
         val hv = if (m.hurtT > 0) .55 else if (m.fire > 0) .35 else 0.0; if (hv != 0.0 || m.tinted) Models.tint(m.ent, hv); m.tinted = hv > 0
         if (!FAST) m.ent.shadow?.let { Models.placeShadow(it, world, b.x, b.y, b.z) }
         if (!FAST && m.dead == 0.0 && R.next() < dt * .12) sfx("groan")
@@ -374,9 +376,9 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
         b.move(world, dt)
         if (b.y < -5) { b.y = groundY(b.x, b.z) + .5; b.vy = 0.0 }
         if (moving) p.phase += dt * 8
-        val sw = if (moving) JM.sin(p.phase) * .6 else 0.0
+        p.ent.amp += ((if (moving) .6 else 0.0) - p.ent.amp) * (1 - JM.exp(-dt * 10)); val sw = JM.sin(p.phase) * p.ent.amp
         p.ent.legs[0].rot.x = sw; p.ent.legs[3].rot.x = sw; p.ent.legs[1].rot.x = -sw; p.ent.legs[2].rot.x = -sw
-        p.ent.root.pos.set(b.x, b.y, b.z); p.ent.root.rot.y = p.yaw
+        p.ent.root.pos.set(b.x, b.y, b.z); p.ent.root.rot.y = if (FAST) p.yaw else Models.turn(p.ent, p.yaw, dt)
         if (!FAST) p.ent.shadow?.let { Models.placeShadow(it, world, b.x, b.y, b.z) }
     }
 
@@ -601,7 +603,7 @@ abstract class Sim(val world: World, val gen: JSONObject, val fx: Fx) {
         camFps = pl.fps
         val qk = shake(); val sh = hurtFlash * .12 + qk
         renderPos.copy(cam.pos)
-        if (sh > 0.001) { renderPos.x += (Math.random() - .5) * sh; renderPos.y += (Math.random() - .5) * sh; if (qk > 0) renderPos.z += (Math.random() - .5) * sh * .5 }
+        if (sh > 0.001 && !steadyCam) { renderPos.x += (Math.random() - .5) * sh; renderPos.y += (Math.random() - .5) * sh; if (qk > 0) renderPos.z += (Math.random() - .5) * sh * .5 }
         camGuard(dt)
         bot.ent.head.visible = !camFps; if (hideBodyFps) bot.ent.root.visible = !camFps
     }

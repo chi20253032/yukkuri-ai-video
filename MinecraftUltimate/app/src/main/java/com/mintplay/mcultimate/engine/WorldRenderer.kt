@@ -21,11 +21,12 @@ class WorldRenderer(private val am: AssetManager, val world: World, val env: Env
         const val BLOCK_VS = """#version 300 es
 precision highp float;
 in vec3 position; in vec2 uv; in vec3 light;
-uniform mat4 viewMatrix; uniform mat4 projectionMatrix; uniform float uTime; uniform float uSway;
+uniform mat4 viewMatrix; uniform mat4 projectionMatrix; uniform float uTime; uniform float uSway; uniform float uWave;
 out vec2 vUv; out vec3 vL; out vec3 vW; out float vD; out float vUw;
 void main(){vUv=uv;vUw=step(1.5,light.x);vL=vec3(light.x-2.*vUw,light.y,max(light.z,0.));vec4 wp=vec4(position,1.);
 if(light.z<-.5){float ph=dot(position,vec3(.71,.37,.93));float amt=light.z<-1.5?step(.01,fract(position.y))*2.2:1.;float gust=.6+.4*sin(uTime*.45+position.x*.08+position.z*.05);
 wp.xyz+=vec3(sin(uTime*1.9+ph)*.07+sin(uTime*.8+ph*.4)*.05,sin(uTime*2.3+ph*1.7)*.025,cos(uTime*1.6+ph*1.2)*.07)*gust*uSway*amt;}
+if(uWave>0.&&light.z<.5)wp.y+=(sin(wp.x*.9+uTime*1.6)*.035+sin(wp.z*1.15-uTime*1.25+wp.x*.35)*.03)*uWave;
 vW=wp.xyz;vec4 mv=viewMatrix*wp;vD=length(mv.xyz);gl_Position=projectionMatrix*mv;}"""
         /** Depth-only pass for the sun's shadow map (alpha-tested leaves and glass). */
         const val SHADOW_FS = """#version 300 es
@@ -65,14 +66,56 @@ c+=(texture(src,uv+dir*1.384).rgb+texture(src,uv-dir*1.384).rgb)*.316;
 c+=(texture(src,uv+dir*3.23).rgb+texture(src,uv-dir*3.23).rgb)*.07;fragColor=vec4(c,1.);}"""
         const val COMP_FS = """#version 300 es
 precision highp float;
-uniform sampler2D scene; uniform sampler2D bloom; uniform float strength; in vec2 uv; out vec4 fragColor;
-void main(){vec3 c=texture(scene,uv).rgb;vec3 b=texture(bloom,uv).rgb;c=c+b*strength*(1.-c);fragColor=vec4(c,1.);}"""
+uniform sampler2D scene; uniform sampler2D bloom; uniform sampler2D rays; uniform vec3 rayC; uniform float strength; uniform int filt; in vec2 uv; out vec4 fragColor;
+void main(){vec3 c=texture(scene,uv).rgb;vec3 b=texture(bloom,uv).rgb;c=c+b*strength*(1.-c);
+c+=rayC*texture(rays,uv).r*(1.-c*.7);float l=dot(c,vec3(.2126,.7152,.0722));
+if(filt==1)c=mix(c,c*vec3(1.12,1.,.82)+vec3(.03,.01,0.),.9);
+else if(filt==2)c=vec3(smoothstep(-.03,1.02,l));
+else if(filt==3){c=mix(c,mix(vec3(.02,.09,.13),vec3(1.05,.93,.78),l),.3);c=(c-.5)*1.12+.49;}
+else if(filt==4)c=mix(vec3(l),c,1.35)*1.03;
+if(filt==3||filt==2){vec2 q=uv-.5;c*=1.-dot(q,q)*.75;}
+fragColor=vec4(clamp(c,0.,1.),1.);}"""
+        /** Contact shadows in corners and under objects, from the depth picture (half size). */
+        const val AO_FS = """#version 300 es
+precision highp float;
+uniform highp sampler2D dep; uniform vec2 tanH; uniform vec2 px; in vec2 uv; out vec4 fragColor;
+float lin(float d){return 2.*.1*420./(420.1-(d*2.-1.)*419.9);}
+vec3 vp(vec2 q){float z=lin(textureLod(dep,q,0.).r);return vec3((q*2.-1.)*tanH*z,-z);}
+void main(){float d0=textureLod(dep,uv,0.).r;if(d0>.99999){fragColor=vec4(1.);return;}
+vec3 p=vp(uv);if(-p.z>70.){fragColor=vec4(1.);return;}
+vec3 l=p-vp(uv-vec2(px.x,0.)),r=vp(uv+vec2(px.x,0.))-p,b=p-vp(uv-vec2(0.,px.y)),t=vp(uv+vec2(0.,px.y))-p;
+vec3 dx=abs(l.z)<abs(r.z)?l:r;vec3 dy=abs(b.z)<abs(t.z)?b:t;vec3 n=normalize(cross(dx,dy));
+ivec2 ip=ivec2(gl_FragCoord.xy)&3;float a=float((ip.x*5+ip.y*7)&15)/16.*6.2832;float o=0.;
+float rad=.85;vec2 rs=rad/(tanH*2.*-p.z);
+for(int i=0;i<12;i++){float k=(float(i)+.5)/12.;float an=a+float(i)*2.39996;vec2 q=uv+vec2(cos(an),sin(an))*rs*sqrt(k);
+vec3 v=vp(q)-p;float vv=dot(v,v);o+=max(dot(v,n)-.03-.002*-p.z,0.)/(sqrt(vv)+.02)*(1.-smoothstep(rad*rad*.5,rad*rad*2.2,vv));}
+float ao=1.-clamp(o/12.*1.9,0.,.62);fragColor=vec4(vec3(mix(ao,1.,smoothstep(35.,70.,-p.z))),1.);}"""
+        const val AOBLUR_FS = """#version 300 es
+precision highp float;
+uniform sampler2D src; uniform highp sampler2D dep; uniform vec2 px; in vec2 uv; out vec4 fragColor;
+float lin(float d){return 2.*.1*420./(420.1-(d*2.-1.)*419.9);}
+void main(){float z=lin(textureLod(dep,uv,0.).r);float s=0.,w=0.;
+for(int i=-2;i<2;i++)for(int j=-2;j<2;j++){vec2 q=uv+(vec2(float(i),float(j))+.5)*px;float k=abs(lin(textureLod(dep,q,0.).r)-z)<.25+z*.03?1.:.02;s+=texture(src,q).r*k;w+=k;}
+fragColor=vec4(vec3(s/w),1.);}"""
+        /** Light shafts: open sky seen on the way from the pixel to the sun. */
+        const val RAYS_FS = """#version 300 es
+precision highp float;
+uniform highp sampler2D dep; uniform vec2 sun; uniform float asp; in vec2 uv; out vec4 fragColor;
+void main(){vec2 st=(sun-uv)/30.;float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);vec2 q=uv+st*j;float a=0.,w=1.,tw=0.;
+for(int i=0;i<30;i++){vec2 c=clamp(q,vec2(.002),vec2(.998));a+=step(.99999,textureLod(dep,c,0.).r)*w;tw+=w;w*=.965;q+=st;}
+vec2 v=(uv-sun)*vec2(asp,1.);fragColor=vec4(vec3(a/tw*exp(-dot(v,v)*1.6)),1.);}"""
 
         const val BLOCK_FS = """#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D map;uniform float uTime;uniform vec3 uSunD;uniform vec3 uAmb;uniform vec3 uFogC;uniform vec2 uFogR;uniform vec4 uLights[8];uniform float uAlpha;uniform float uMin;uniform vec3 uCam;uniform vec3 uSkyT;uniform vec3 uSkyB;uniform float uHQ;uniform highp sampler2DShadow uShadow;uniform mat4 uShadowM;uniform float uShOn;uniform float uShTexel;
+uniform sampler2D map;uniform float uTime;uniform vec3 uSunD;uniform vec3 uAmb;uniform vec3 uFogC;uniform vec2 uFogR;uniform vec4 uLights[8];uniform float uAlpha;uniform float uMin;uniform vec3 uCam;uniform vec3 uSkyT;uniform vec3 uSkyB;uniform float uHQ;uniform highp sampler2DShadow uShadow;uniform mat4 uShadowM;uniform float uShOn;uniform float uShTexel;uniform float uSSR;uniform highp sampler2D uScene;uniform highp sampler2D uSceneD;uniform mat4 uVP;
 in vec2 vUv;in vec3 vL;in vec3 vW;in float vD;in float vUw;
 out vec4 fragColor;
+float linD(float d){return 2.*.1*420./(420.1-(d*2.-1.)*419.9);}
+/* Screen-space reflection: walks the mirrored ray through the picture drawn so far. rgb + how sure (0 = no hit). */
+vec4 ssr(vec3 p,vec3 dir){float s=.35;for(int i=0;i<26;i++){vec4 c=uVP*vec4(p+dir*s,1.);if(c.w<=.1)break;vec2 q=c.xy/c.w*.5+.5;
+if(q.x<0.||q.x>1.||q.y<0.||q.y>1.)break;float d=textureLod(uSceneD,q,0.).r;float ld=linD(d);float df=c.w-ld;
+if(d<.99999&&df>0.&&df<.6+s*.16){vec2 e=min(q,1.-q);return vec4(textureLod(uScene,q,0.).rgb,smoothstep(0.,.12,min(e.x,e.y))*(1.-smoothstep(30.,60.,s)));}
+s*=1.21;}return vec4(0.);}
 void main(){vec4 t=texture(map,vUv);if(t.a<.5)discard;vec3 tor=vec3(0.);
 for(int i=0;i<8;i++){float r=uLights[i].w;if(r>0.){float k=clamp(1.-distance(vW,uLights[i].xyz)/r,0.,1.);tor+=vec3(1.,.72,.42)*k*k*.95*(.9+.07*sin(uTime*11.+float(i)*2.1)+.05*sin(uTime*23.7+float(i)*5.3));}}
 vec3 nrm=normalize(cross(dFdx(vW),dFdy(vW)));
@@ -99,7 +142,9 @@ if(uAlpha<.99){float w=sin(vW.x*1.7+uTime*1.3)*sin(vW.z*1.3-uTime*1.1);col+=vec3
 if(uHQ>.5&&nrm.y>.5){vec3 V=normalize(uCam-vW);
 vec2 q=vW.xz;vec3 n2=normalize(vec3(.07*sin(q.x*2.3+uTime*1.7)+.05*sin(q.y*3.1-uTime*1.3+q.x),1.,.07*cos(q.y*2.1+uTime*1.5)+.05*sin(q.x*2.9+uTime*1.1)));
 float fr=pow(1.-max(dot(V,n2),0.),4.);vec3 R=reflect(-V,n2);vec3 sk=mix(uSkyB,uSkyT,pow(clamp(R.y,0.,1.),.5));
-col=mix(col,sk*.95,clamp(fr*.75,0.,.75)*vL.y);
+float rk=clamp(fr*.75,0.,.75)*vL.y;vec3 rc=sk*.95;
+if(uSSR>.5&&V.y>0.&&vL.z<.5){vec3 n3=normalize(vec3(n2.x*.35,1.,n2.z*.35));vec4 h=ssr(vW,reflect(-V,n3));rc=mix(rc,h.rgb,h.a);rk=mix(rk,clamp(.12+fr*.8,0.,.85),h.a);}
+col=mix(col,rc,rk);
 float g=pow(max(dot(R,sunD),0.),140.)*smoothstep(-.02,.2,sunD.y)*vL.y;col+=vec3(1.,.93,.78)*g*2.2*day;}}
 float l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,1.12);
 col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14)*1.08;
@@ -161,6 +206,15 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
     var hq = true
     /** Sun shadow map size (0 = off) and bloom on/off; set from the quality setting. */
     var shadowSize = 1024; var bloom = true
+    /** Optional effects, each with its own setting. They need the off-screen picture, so they are off when [bloom] is. */
+    var fxReflect = true; var fxRays = true; var fxAo = true
+    /** Photo look: 0 none, 1 warm, 2 mono, 3 cinema, 4 vivid. */
+    var filter = 0
+    /** Where the finished picture goes (0 = screen); the photo mode renders into its own target. */
+    var outFbo = 0
+    private var aoP = 0; private var aoBlurP = 0; private var raysP = 0
+    private var cpFbo = 0; private var cpTex = 0; private var cpDep = 0; private var cpW = 0; private var cpH = 0
+    private val aFbo = IntArray(2); private val aTex = IntArray(2); private var rFbo = 0; private var rTex = 0; private var copied = false; private var raysOn = 0.0
     private var cloudP = 0; private val puffs = ArrayList<FloatArray>()
     private var shadowP = 0; private var brightP = 0; private var blurP = 0; private var compP = 0
     private var shFbo = 0; private var shTex = 0; private var shCur = 0
@@ -208,6 +262,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         cloudP = Gl.program(CLOUD_VS, CLOUD_FS, "position")
         shadowP = Gl.program(BLOCK_VS, SHADOW_FS, "position", "uv", "light")
         brightP = Gl.program(FULL_VS, BRIGHT_FS, "p"); blurP = Gl.program(FULL_VS, BLUR_FS, "p"); compP = Gl.program(FULL_VS, COMP_FS, "p")
+        aoP = Gl.program(FULL_VS, AO_FS, "p"); aoBlurP = Gl.program(FULL_VS, AOBLUR_FS, "p"); raysP = Gl.program(FULL_VS, RAYS_FS, "p")
         full = GlMesh(floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f), 4, 2, intArrayOf(2), intArrayOf(0, 1, 2, 0, 2, 3), 6)
         atlasTex = Gl.texture(am, "native/atlas.png", false)
         val atlasRows = Gl.loadRgba(am, "native/atlas.png").second / 16
@@ -336,19 +391,66 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
     private fun ensureScene(w: Int, h: Int) {
         if (w == scW && h == scH && scFbo != 0) return
         if (scFbo != 0) {
-            glDeleteFramebuffers(1, intArrayOf(scFbo), 0); glDeleteTextures(1, intArrayOf(scTex), 0); glDeleteRenderbuffers(1, intArrayOf(scDepth), 0)
+            glDeleteFramebuffers(1, intArrayOf(scFbo), 0); glDeleteTextures(1, intArrayOf(scTex), 0); glDeleteTextures(1, intArrayOf(scDepth), 0)
             glDeleteFramebuffers(2, bFbo, 0); glDeleteTextures(2, bTex, 0)
+            glDeleteFramebuffers(4, intArrayOf(cpFbo, aFbo[0], aFbo[1], rFbo), 0); glDeleteTextures(5, intArrayOf(cpTex, cpDep, aTex[0], aTex[1], rTex), 0)
         }
         scW = w; scH = h
         scTex = tex2d(w, h, true)
-        val r = IntArray(1); glGenRenderbuffers(1, r, 0); scDepth = r[0]; glBindRenderbuffer(GL_RENDERBUFFER, scDepth)
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h)
-        scFbo = fbo(scTex, scDepth)
+        scDepth = depthTex(w, h); scFbo = fboD(scTex, scDepth)
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) postBroken = true
+        cpW = maxOf(1, w / 2); cpH = maxOf(1, h / 2); cpTex = tex2d(cpW, cpH, true); cpDep = depthTex(cpW, cpH); cpFbo = fboD(cpTex, cpDep)
+        for (i in 0..1) { aTex[i] = tex2d(cpW, cpH, true); aFbo[i] = fbo(aTex[i], 0) }
+        rTex = tex2d(maxOf(1, w / 4), maxOf(1, h / 4), true); rFbo = fbo(rTex, 0)
         bW = maxOf(1, w / 4); bH = maxOf(1, h / 4)
         for (i in 0..1) { bTex[i] = tex2d(bW, bH, true); bFbo[i] = fbo(bTex[i], 0) }
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) postBroken = true
         glBindFramebuffer(GL_FRAMEBUFFER, 0)
     }
+
+    private fun depthTex(w: Int, h: Int): Int {
+        val t = IntArray(1); glGenTextures(1, t, 0); glBindTexture(GL_TEXTURE_2D, t[0])
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, null)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+        return t[0]
+    }
+    private fun fboD(col: Int, dep: Int): Int { val f = fbo(col, 0); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, dep, 0); return f }
+    private fun bind(p: Int, n: String, unit: Int, tex: Int) { glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, tex); glUniform1i(glGetUniformLocation(p, n), unit); glActiveTexture(GL_TEXTURE0) }
+
+    /** Copies the solid scene (colour + depth) at half size and derives corner shadows and light shafts from it. */
+    private fun depthEffects(w: Int, h: Int, fov: Double) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, scFbo); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, cpFbo)
+        glBlitFramebuffer(0, 0, w, h, 0, 0, cpW, cpH, GL_COLOR_BUFFER_BIT, GL_LINEAR)
+        glBlitFramebuffer(0, 0, w, h, 0, 0, cpW, cpH, GL_DEPTH_BUFFER_BIT, GL_NEAREST)
+        copied = true
+        glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glDepthMask(false)
+        if (fxAo) {
+            val th = kotlin.math.tan(fov * PI / 360).toFloat()
+            glViewport(0, 0, cpW, cpH); glBindFramebuffer(GL_FRAMEBUFFER, aFbo[0]); glUseProgram(aoP); bind(aoP, "dep", 0, cpDep)
+            glUniform2f(glGetUniformLocation(aoP, "tanH"), th * w / h, th); glUniform2f(glGetUniformLocation(aoP, "px"), 1f / cpW, 1f / cpH); full.draw()
+            glBindFramebuffer(GL_FRAMEBUFFER, aFbo[1]); glUseProgram(aoBlurP); bind(aoBlurP, "src", 0, aTex[0]); bind(aoBlurP, "dep", 1, cpDep)
+            glUniform2f(glGetUniformLocation(aoBlurP, "px"), 1f / cpW, 1f / cpH); full.draw()
+            glBindFramebuffer(GL_FRAMEBUFFER, scFbo); glViewport(0, 0, w, h); glEnable(GL_BLEND); glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ZERO, GL_ONE)
+            glUseProgram(spriteCopyP()); bind(spriteCopyP(), "src", 0, aTex[1]); full.draw(); glDisable(GL_BLEND)
+        }
+        raysOn = 0.0
+        if (fxRays && env.showSky && env.sunVisible && world.DIM == 0) {
+            val q = FloatArray(4); val d = env.sunDir
+            Matrix.multiplyMV(q, 0, vp, 0, floatArrayOf((camPos.x + d.x * 250).toFloat(), (camPos.y + d.y * 250).toFloat(), (camPos.z + d.z * 250).toFloat(), 1f), 0)
+            if (q[3] > 0) {
+                val sx = q[0] / q[3] * .5 + .5; val sy = q[1] / q[3] * .5 + .5; val off = maxOf(0.0, maxOf(kotlin.math.abs(sx - .5), kotlin.math.abs(sy - .5)) - .5)
+                raysOn = clamp(1 - off / .45, 0.0, 1.0) * sstep(-.06, .1, d.y) * env.sunOpacity * (.2 + .22 * (1 - sstep(.1, .7, d.y)))
+                if (raysOn > .005) { glBindFramebuffer(GL_FRAMEBUFFER, rFbo); glViewport(0, 0, maxOf(1, w / 4), maxOf(1, h / 4)); glUseProgram(raysP); bind(raysP, "dep", 0, cpDep)
+                    glUniform2f(glGetUniformLocation(raysP, "sun"), sx.toFloat(), sy.toFloat()); u1(raysP, "asp", w.toDouble() / h); full.draw() }
+            }
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, scFbo); glViewport(0, 0, w, h); glDepthMask(true); glEnable(GL_DEPTH_TEST)
+    }
+    private var copyP = 0
+    private fun spriteCopyP(): Int { if (copyP == 0) copyP = Gl.program(FULL_VS, """#version 300 es
+precision highp float;
+uniform sampler2D src; in vec2 uv; out vec4 fragColor; void main(){fragColor=texture(src,uv);}""", "p"); return copyP }
 
     /** Renders opaque chunks into the sun's depth map around the camera. */
     private fun shadowPass(c: Vec3, uTime: Double) {
@@ -391,8 +493,10 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
             glBindFramebuffer(GL_FRAMEBUFFER, bFbo[1]); glBindTexture(GL_TEXTURE_2D, bTex[0]); glUniform2f(glGetUniformLocation(blurP, "dir"), 1f / bW, 0f); full.draw()
             glBindFramebuffer(GL_FRAMEBUFFER, bFbo[0]); glBindTexture(GL_TEXTURE_2D, bTex[1]); glUniform2f(glGetUniformLocation(blurP, "dir"), 0f, 1f / bH); full.draw()
         }
-        glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h)
+        glBindFramebuffer(GL_FRAMEBUFFER, outFbo); glViewport(0, 0, w, h)
         glUseProgram(compP)
+        bind(compP, "rays", 2, rTex); val rk = (if (copied) raysOn else 0.0).toFloat(); val lowSun = 1f - sstep(.05, .5, env.sunDir.y).toFloat()
+        glUniform3f(glGetUniformLocation(compP, "rayC"), rk, rk * (.92f - .27f * lowSun), rk * (.74f - .42f * lowSun)); glUniform1i(glGetUniformLocation(compP, "filt"), filter)
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, scTex); glUniform1i(glGetUniformLocation(compP, "scene"), 0)
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, bTex[0]); glUniform1i(glGetUniformLocation(compP, "bloom"), 1)
         u1(compP, "strength", if (world.DIM != 0) 1.0 else .55); full.draw()
@@ -417,7 +521,8 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         shadowPass(c, uTime)
         if (bloom && !postBroken && w > 8 && h > 8) ensureScene(w, h)
         val post = bloom && !postBroken && w > 8 && h > 8
-        glBindFramebuffer(GL_FRAMEBUFFER, if (post) scFbo else 0)
+        copied = false; raysOn = 0.0
+        glBindFramebuffer(GL_FRAMEBUFFER, if (post) scFbo else outFbo)
         glViewport(0, 0, w, h)
         glClearColor(env.clear.x.toFloat(), env.clear.y.toFloat(), env.clear.z.toFloat(), 1f)
         glDepthMask(true); glColorMask(true, true, true, true)
@@ -441,6 +546,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         glEnable(GL_CULL_FACE); glCullFace(GL_BACK)
         for (i in chunkO.indices) { val m = chunkO[i] ?: continue; if (chunkVisible(i)) m.draw() }
         ents.draw(roots, env, view, proj, false)
+        if (post && (fxReflect || fxRays || fxAo)) depthEffects(w, h, cam.fov)
 
         // transparent pass: sprite (-9), clouds (0, far to near), water (2)
         glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD)
@@ -496,7 +602,9 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         }
         ents.draw(roots, env, view, proj, true, Int.MIN_VALUE, 1)
         glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
-        glUseProgram(blockP); blockUniforms(.62, uTime)
+        glUseProgram(blockP); blockUniforms(.62, uTime); u1(blockP, "uWave", if (hq) 1.0 else 0.0)
+        val ssr = copied && fxReflect && hq; u1(blockP, "uSSR", if (ssr) 1.0 else 0.0); m4(blockP, "uVP", vp)
+        if (ssr) { bind(blockP, "uScene", 4, cpTex); bind(blockP, "uSceneD", 5, cpDep) }
         glDisable(GL_CULL_FACE); glDepthMask(false)
         for (i in chunkW.indices) { val m = chunkW[i] ?: continue; if (chunkVisible(i)) m.draw() }
         glDepthMask(true); glDisable(GL_BLEND)
@@ -504,7 +612,8 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         weather?.draw(vp, c, uTime)
         val us = h / (2 * kotlin.math.tan(cam.fov * PI / 360))
         for (p in parts) p.draw(view, proj, us)
-        if (post) postPass(w, h) else glBindFramebuffer(GL_FRAMEBUFFER, 0)
+        if (post) postPass(w, h)
+        glBindFramebuffer(GL_FRAMEBUFFER, 0)
     }
 
     private fun ndcZ(c: Vec3, d: Vec3, k: Double): Float {
@@ -523,6 +632,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
         u3(blockP, "uCam", camPos); u3(blockP, "uSkyT", env.skyTop); u3(blockP, "uSkyB", env.skyBot); u1(blockP, "uHQ", if (hq) 1.0 else 0.0)
         u1(blockP, "uSway", 1.0); u1(blockP, "uShOn", if (shOn) 1.0 else 0.0)
         if (shOn) { glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, shTex); glActiveTexture(GL_TEXTURE0); m4(blockP, "uShadowM", shM); u1(blockP, "uShTexel", 1.0 / shadowSize) }
-        glUniform1i(glGetUniformLocation(blockP, "uShadow"), 3)
+        glUniform1i(glGetUniformLocation(blockP, "uShadow"), 3); glUniform1i(glGetUniformLocation(blockP, "uScene"), 4); glUniform1i(glGetUniformLocation(blockP, "uSceneD"), 5)
+        u1(blockP, "uWave", 0.0); u1(blockP, "uSSR", 0.0)
     }
 }

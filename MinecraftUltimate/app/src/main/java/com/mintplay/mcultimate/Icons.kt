@@ -8,7 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 
 /** Flat pixel-style icons drawn with paths, so no glyph ever falls back to the system emoji font. */
-enum class Ic { CHECK, BOX, PLAY, PAUSE, BACK10, FWD10, GEAR, LIST, NOTE, BACK, NEXT, RESTART, DOT, CLOSE, FLAG }
+enum class Ic { CHECK, BOX, PLAY, PAUSE, BACK10, FWD10, GEAR, LIST, NOTE, BACK, NEXT, RESTART, DOT, CLOSE, FLAG, CAMERA, ORBIT, TROPHY }
 
 object Icons {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -38,6 +38,9 @@ object Icons {
             Ic.NOTE -> { r(9f, 1f, 11f, 12f); r(11f, 1f, 15f, 3f); r(11f, 3f, 13f, 5f); c.drawCircle(l + 7f * u, t + 12f * u, 3f * u, p) }
             Ic.DOT -> c.drawCircle(cx, cy, 2.5f * u, p)
             Ic.FLAG -> { r(3f, 1f, 5f, 15f); r(5f, 2f, 13f, 3f); r(5f, 3f, 12f, 7f); r(5f, 7f, 13f, 8f) }
+            Ic.CAMERA -> { p.style = Paint.Style.STROKE; p.strokeWidth = 2f * u; c.drawRect(l + 1.5f * u, t + 4f * u, l + 14.5f * u, t + 13.5f * u, p); c.drawCircle(cx, t + 8.8f * u, 2.6f * u, p); p.style = Paint.Style.FILL; r(5f, 1.5f, 11f, 4f) }
+            Ic.ORBIT -> { c.drawCircle(cx, cy, 2.6f * u, p); p.style = Paint.Style.STROKE; p.strokeWidth = 1.8f * u; c.drawArc(l + 1f * u, t + 4f * u, l + 15f * u, t + 12f * u, -50f, 300f, false, p); p.style = Paint.Style.FILL; poly(14.5f, 1.5f, 14.8f, 7f, 10f, 4.8f) }
+            Ic.TROPHY -> { r(4f, 1f, 12f, 8f); r(5f, 8f, 11f, 9.5f); r(7f, 9f, 9f, 13f); r(4f, 13f, 12f, 15f); r(1f, 2f, 4f, 3.6f); r(1f, 2f, 2.6f, 7f); r(1f, 5.6f, 4f, 7f); r(12f, 2f, 15f, 3.6f); r(13.4f, 2f, 15f, 7f); r(12f, 5.6f, 15f, 7f) }
             Ic.CLOSE -> { stroke(2.4f, 3f, 3f, 13f, 13f); stroke(2.4f, 13f, 3f, 3f, 13f) }
         }
     }

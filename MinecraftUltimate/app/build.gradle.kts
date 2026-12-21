@@ -29,7 +29,7 @@ android {
         release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"); signingConfig = signingConfigs.getByName(if (ksFile != null) "release" else "debug") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = "17" }
+    kotlinOptions { jvmTarget = "17"; freeCompilerArgs += listOf("-Xlambdas=class", "-Xsam-conversions=class") }
     buildFeatures { compose = true }
     testOptions { unitTests.isReturnDefaultValues = true }
     androidResources { noCompress += listOf("html", "js") }
@@ -47,6 +47,6 @@ dependencies {
     testImplementation("org.json:json:20240303")
 }
 tasks.withType<Test>().configureEach {
-    listOf("part", "step", "from", "to", "out").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+    listOf("part", "step", "from", "to", "out", "every").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     maxHeapSize = "2g"
 }
