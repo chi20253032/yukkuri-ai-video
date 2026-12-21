@@ -34,8 +34,13 @@ class MainActivity : ComponentActivity() {
             var openId by rememberSaveable { mutableStateOf<String?>(intent.getStringExtra("open")) }
             val open = Catalog.all.firstOrNull { it.id == openId }
             MuTheme(tv = isTv) {
-                if (open == null) {
-                    LibraryScreen(tv = isTv, onOpen = {
+                if (openId == "records") {
+                    BackHandler { openId = null }
+                    RecordsScreen(tv = isTv, onBack = { openId = null })
+                } else if (open == null) {
+                    LibraryScreen(tv = isTv, onRecords = { openId = "records" }, onScene = {
+                        startActivity(android.content.Intent(this, NativeViewerActivity::class.java).putExtra("part", it.part).putExtra("seek", it.t.toFloat()).putExtra("scene", true))
+                    }, onOpen = {
                         if (it.id in NATIVE_PARTS) startActivity(android.content.Intent(this, NativeViewerActivity::class.java).putExtra("part", it.id))
                         else openId = it.id
                     })

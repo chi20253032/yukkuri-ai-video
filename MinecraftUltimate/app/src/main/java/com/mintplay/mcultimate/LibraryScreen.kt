@@ -47,7 +47,7 @@ private fun progressOf(id: String): Progress {
 }
 
 @Composable
-fun LibraryScreen(tv: Boolean, onOpen: (Episode) -> Unit) {
+fun LibraryScreen(tv: Boolean, onScene: (Scene) -> Unit, onRecords: () -> Unit, onOpen: (Episode) -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     val side = if (tv) 48.dp else 16.dp
@@ -58,12 +58,12 @@ fun LibraryScreen(tv: Boolean, onOpen: (Episode) -> Unit) {
     ) {
         item { Header() }
         item { UpdateBanner() }
-        item { Hero() }
-        item { ContinueCard(onOpen) }
-        item { Section("エピソード") }
-        items(Catalog.episodes, key = { it.id }) { ep ->
-            EpisodeRow(ep, if (ep.id == "p1") Modifier.focusRequester(first) else Modifier) { onOpen(ep) }
-        }
+        item { Hero(tv, Modifier.focusRequester(first), onOpen) }
+        item { Section("エピソード  ${Catalog.episodes.size}本 ・ 合計${totalTime()}") }
+        items(Catalog.episodes, key = { it.id }) { ep -> EpisodeRow(ep, Modifier) { onOpen(ep) } }
+        item { Highlights(onScene) }
+        item { Section("記録") }
+        item { RecordsRow(onRecords) }
         item { Section("サウンド") }
         item { EpisodeRow(Catalog.sound, Modifier) { onOpen(Catalog.sound) } }
         item { Section("次回予告") }
@@ -105,23 +105,85 @@ fun Chip(text: String, bg: Color) = Text(
     modifier = Modifier.background(bg).padding(horizontal = 8.dp, vertical = 3.dp),
 )
 
+/** Large picture of the part to watch now: the one in progress, else the first one not finished yet. */
 @Composable
-private fun Hero() {
-    Column(Modifier.padding(top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            buildAnnotatedString {
-                append("ミントと進める\n")
-                withStyle(SpanStyle(color = Palette.grass)) { append("${Catalog.episodes.size}つの冒険") }
-                append("と、次の扉")
-            },
-            color = Palette.ink, fontSize = 32.sp, lineHeight = 38.sp, fontFamily = FontFamily.Monospace,
-        )
-        Text(
-            "全パートがリアルタイム3D・字幕と音声つき。好きなパートから再生できます。",
-            color = Palette.dim, fontSize = 14.sp,
-        )
-        Text("エピソード ${Catalog.episodes.size} ・ 合計 ${totalTime()} ・ BGM ${Catalog.sound.minutes} ・ 次回 PART ${Catalog.episodes.size + 1} 制作予定",
-            color = Palette.dim, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+private fun Hero(tv: Boolean, focusMod: Modifier, onOpen: (Episode) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current; val tick = LibraryRefresh.tick
+    val ep = remember(tick) {
+        val sp = ctx.getSharedPreferences("native_resume", android.content.Context.MODE_PRIVATE); val rec = Records(ctx)
+        Catalog.episodes.firstOrNull { it.id == sp.getString("last", null) && !rec.done(it.id) } ?: Catalog.episodes.firstOrNull { !rec.done(it.id) } ?: Catalog.episodes.last()
+    }
+    val pg = progressOf(ep.id); val going = pg.frac > .01f && !pg.done
+    val src = remember { MutableInteractionSource() }; val focused by src.collectIsFocusedAsState()
+    Box(Modifier.fillMaxWidth().padding(top = 6.dp).then(focusMod).height(if (tv) 250.dp else 230.dp)
+        .border(if (focused) 3.dp else 1.dp, if (focused) Palette.gold else Palette.line, RectangleShape)
+        .clickable(interactionSource = src, indication = null) { onOpen(ep) }.padding(3.dp)) {
+        SceneImage(Scenes.cover(ep.id), ep, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, .35f to Color(0x22070A0D), 1f to Color(0xF2070A0D))))
+        Column(Modifier.align(Alignment.BottomStart).padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(ep.chip, Palette.grass); Text(if (going) "続きから見る" else ep.minutes, color = Palette.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(ep.title, color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 31.sp)
+                    Text(ep.desc, color = Color(0xFFC9D4D2), fontSize = 13.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Row(Modifier.background(if (focused) Palette.gold else Palette.grass).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pic(Ic.PLAY, 14.dp, Palette.void); Spacer(Modifier.width(6.dp)); Text("再生", color = Palette.void, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+            if (going) Box(Modifier.fillMaxWidth().height(4.dp).background(Palette.line2)) { Box(Modifier.fillMaxWidth(pg.frac).height(4.dp).background(Palette.gold)) }
+        }
+    }
+}
+
+/** Highlights: one tap jumps straight into a boss fight or a view. */
+@Composable
+private fun Highlights(onScene: (Scene) -> Unit) {
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    val list = remember(tab) { Scenes.all.filter { tab == 0 || (tab == 1) == it.boss } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section("名場面集")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("すべて", "ボス戦", "景色と出来事").forEachIndexed { i, n ->
+                val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState()
+                Text(n, color = if (tab == i) Palette.void else Palette.ink, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                    modifier = Modifier.background(if (tab == i) Palette.grass else Palette.solid).border(if (f) 3.dp else 1.dp, if (f) Palette.gold else Palette.line, RectangleShape)
+                        .clickable(interactionSource = src, indication = null) { tab = i }.padding(horizontal = 14.dp, vertical = 9.dp))
+            }
+        }
+        key(tab) { androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(list, key = { it.asset }) { sc ->
+                val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState()
+                Column(Modifier.width(196.dp).background(Palette.solid).border(if (f) 3.dp else 1.dp, if (f) Palette.gold else Palette.line, RectangleShape)
+                    .clickable(interactionSource = src, indication = null) { onScene(sc) }.padding(4.dp)) {
+                    SceneImage(sc, sc.ep, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    Column(Modifier.padding(horizontal = 6.dp, vertical = 7.dp)) {
+                        Text(sc.title, color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("${sc.ep.chip}  ${sc.t / 60}:${"%02d".format(sc.t % 60)}", color = Palette.dim, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            if (sc.boss) Text("ボス", color = Color(0xFFFF8A8A), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        } }
+    }
+}
+
+@Composable
+private fun RecordsRow(onClick: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current; val tick = LibraryRefresh.tick
+    val r = remember(tick) { Records(ctx) }
+    val src = remember { MutableInteractionSource() }; val f by src.collectIsFocusedAsState()
+    Row(Modifier.fillMaxWidth().background(Palette.solid).border(if (f) 3.dp else 1.dp, if (f) Palette.gold else Palette.line, RectangleShape)
+        .clickable(interactionSource = src, indication = null, onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Pic(Ic.TROPHY, 30.dp, Palette.gold)
+        Column(Modifier.weight(1f)) {
+            Text("視聴記録と実績", color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("見た時間 ${Records.time(r.watched)} ・ ボス ${r.bosses.size}体 ・ 実績 ${Records.ALL.count { r.unlocked(it) }}/${Records.ALL.size}", color = Palette.dim, fontSize = 13.sp)
+        }
     }
 }
 
@@ -162,7 +224,7 @@ private fun EpisodeRow(ep: Episode, focusMod: Modifier, onClick: () -> Unit) {
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Cover(ep.palette, Catalog.all.indexOf(ep) + 1, Modifier.width(120.dp).aspectRatio(60f / 34f))
+        SceneImage(Scenes.cover(ep.id), ep, Modifier.width(132.dp).aspectRatio(16f / 9f))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(ep.chip, if (ep.isSound) Palette.ion else Palette.grass)
@@ -207,36 +269,6 @@ private fun LockedRow() {
                 .forEach { Row(verticalAlignment = Alignment.CenterVertically) { Pic(Ic.PLAY, 9.dp, Color(0xFFC9B6EF)); Spacer(Modifier.width(6.dp)); Text(it, color = Color(0xFFC9B6EF), fontSize = 12.sp) } }
         }
         Text("LOCKED", color = Palette.purple, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-    }
-}
-
-/** Big "continue watching" card for the part played last, unless it was watched to the end. */
-@Composable
-private fun ContinueCard(onOpen: (Episode) -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val tick = LibraryRefresh.tick
-    val last = remember(tick) { ctx.getSharedPreferences("native_resume", android.content.Context.MODE_PRIVATE).getString("last", null) } ?: return
-    val ep = Catalog.episodes.firstOrNull { it.id == last } ?: return
-    val pg = progressOf(ep.id)
-    if (pg.done || pg.frac <= .01f) return
-    val src = remember { MutableInteractionSource() }
-    val focused by src.collectIsFocusedAsState()
-    Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp).background(Palette.solid)
-            .border(if (focused) 3.dp else 2.dp, if (focused) Palette.gold else Palette.grass, RectangleShape)
-            .clickable(interactionSource = src, indication = null) { onOpen(ep) }.padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Cover(ep.palette, Catalog.all.indexOf(ep) + 1, Modifier.width(160.dp).aspectRatio(60f / 34f))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("続きから見る", color = Palette.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text("${ep.chip}  ${ep.title}", color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-            Box(Modifier.fillMaxWidth().height(4.dp).background(Palette.line)) { Box(Modifier.fillMaxWidth(pg.frac).height(4.dp).background(Palette.gold)) }
-            Text("${(pg.frac * 100).toInt()}% まで見ました", color = Palette.dim, fontSize = 12.sp)
-        }
-        Row(Modifier.background(if (focused) Palette.gold else Palette.grass).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pic(Ic.PLAY, 14.dp, Palette.void); Spacer(Modifier.width(6.dp)); Text("再生", color = Palette.void, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        }
     }
 }
 

@@ -20,9 +20,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - run: echo "VER=2.0.$(( ${{ github.run_number }} - 9 ))" >> $GITHUB_ENV
+      - run: echo "VER=3.0.$(( ${{ github.run_number }} - 18 ))" >> $GITHUB_ENV
       - name: Smoke test (every part runs to the end)
-        run: for m in app/src/main/assets/native/p*.meta.json; do p=$(basename $m .meta.json | tr -d p); ./gradlew testReleaseUnitTest --build-cache --rerun-tasks -q -Dpart=p$p -Dstep=60 -Dout=/tmp/t$p.json || exit 1; test -s /tmp/t$p.json || exit 1; done
+        run: chmod +x gradlew && tools/check-all.sh /tmp/checks 3 60
       - run: chmod +x gradlew && ./gradlew assembleRelease --build-cache --parallel
         env:
           RUN_NUMBER: "${{ github.run_number }}"

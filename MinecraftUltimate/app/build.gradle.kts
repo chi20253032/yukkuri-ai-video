@@ -11,7 +11,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = (System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
-        versionName = "2.0." + ((System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 9) - 9)
+        versionName = "3.0." + ((System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 18) - 18)
     }
     // Release key kept in the repository (signing/) so every build, local or CI, has the same signature.
     val ksFile = System.getenv("KS_FILE") ?: rootProject.file("signing/release.jks").takeIf { it.exists() }?.path
