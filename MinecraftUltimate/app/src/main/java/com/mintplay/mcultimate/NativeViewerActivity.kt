@@ -150,7 +150,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
         var done = false; var frameN = 0
-        var rw: Rewind? = null; var target = -1.0; var seekFrom = 0.0; var seekT0 = 0L; var drawn = 0; var sinceSeek = 0.0
+        var rw: Rewind? = null; var settle = 0; var settleLog = ""; var target = -1.0; var seekFrom = 0.0; var seekT0 = 0L; var drawn = 0; var sinceSeek = 0.0
         var watchAcc = 0.0; var bossWas = ""; var slow = 0.0; val introduced = HashSet<String>(); var shotI = 0; var soakT = 0L
         var fpsFrames = 0; var fpsT0 = 0L; var slowSecs = 0
         var wx: Weather? = null; var lastStrike = -1.0; var doneSaved = false
@@ -198,7 +198,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         fun seekSlice(): Boolean {
             val sr = seekReq
             if (sr >= 0) {
-                seekReq = -1.0; target = sr; hs.seeking = true; seekT0 = SystemClock.uptimeMillis(); fx!!.debris.clear(); fx!!.sparks.clear()
+                seekReq = -1.0; target = sr; hs.t = sr; hs.seeking = true; seekT0 = SystemClock.uptimeMillis(); fx!!.debris.clear(); fx!!.sparks.clear()
                 if (moodKey.isNotEmpty()) { moodKey = ""; runOnUiThread { audio?.stopMusic() } }
                 val cur = sim!!; val best = rw!!.best(sr)
                 // go on from here when that is nearest, else from the closest saved moment, else from the start
@@ -210,10 +210,10 @@ class NativeViewerActivity : Activity(), PlayerHost {
             while (sm.simT < target) { sm.simStep(1.0 / 60); rw!!.offer(sm); if (SystemClock.uptimeMillis() > until) break }
             sm.FAST = false; hs.seekP = if (target > seekFrom) ((sm.simT - seekFrom) / (target - seekFrom)).toFloat().coerceIn(0f, 1f) else 1f
             if (sm.simT < target) return true
-            android.util.Log.i("MU", "seek done $part $target from $seekFrom in ${SystemClock.uptimeMillis() - seekT0} ms saves=${rw!!.count} err=${rw!!.error}")
+            settleLog = "seek done $part $target from $seekFrom in ${SystemClock.uptimeMillis() - seekT0} ms saves=${rw!!.count} err=${rw!!.error}"; settle = 2
             target = -1.0; wr.rebuildDirty(99999); sm.updateCamera(0.0, sm.simT, true); acc = 0.0; last = 0L; sinceSeek = 0.0; bossWas = ""; slow = 0.0
             if (freeCam.on) freeCam.enter()
-            ui?.let { narr?.resync(it, sm.simT) }; if (seekReq < 0) hs.seeking = false
+            ui?.let { narr?.resync(it, sm.simT) }
             return false
         }
 
@@ -242,7 +242,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
             if (sm != null) {
                 val STEP = 1.0 / 60
                 val now = SystemClock.uptimeMillis(); var dt = if (last == 0L) 0.0 else minOf((now - last) / 1000.0, .1); last = now
-                if (!playing) dt = 0.0
+                if (!playing || settle > 0) dt = 0.0
                 val realDt = dt; sinceSeek += realDt
                 if (slow > 0) { slow -= realDt; dt *= if (slow > .5) .28 else 1 - .72 * (slow / .5).coerceIn(0.0, 1.0) }   // the final blow, in slow motion
                 dt *= pset.speed * rate
@@ -305,6 +305,8 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 val c = CamState(eye, eyeL, if (freeCam.on) 62.0 else sm.cam.fov * zoom)
                 val fS = SystemClock.uptimeMillis()
                 wr.render(c, sm.simT, s, w, h, sm.roots, listOf(ff.debris, ff.sparks))
+                // the progress screen stays until a finished picture is really there
+                if (settle > 0 && --settle == 0) { glFinish(); android.util.Log.i("MU", "$settleLog shown=${SystemClock.uptimeMillis() - seekT0}"); last = 0L; if (seekReq < 0) hs.seeking = false }
                 if (frameN <= 6) { glFinish(); android.util.Log.i("MU", "frame $frameN render ${SystemClock.uptimeMillis() - fS} ms ${w}x$h") }
                 if (snapMode && ++drawn == 4) snapFrame()
                 if (photoReq) { photoReq = false

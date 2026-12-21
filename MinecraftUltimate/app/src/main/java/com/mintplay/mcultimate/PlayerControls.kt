@@ -122,8 +122,9 @@ class PlayerControls(ctx: Context, val ui: EpisodeUi, val st: HudState, val set:
             button(c, "rew", 2, RectF(x, by - bs / 2, x + bs, by + bs / 2), Ic.BACK10, a) { host.seekTo(st.t - 10) }; x += bs + 4 * u
             button(c, "play", 2, RectF(x, by - bs / 2, x + bs, by + bs / 2), if (st.playing) Ic.PAUSE else Ic.PLAY, a) { host.togglePlay() }; x += bs + 4 * u
             button(c, "fwd", 2, RectF(x, by - bs / 2, x + bs, by + bs / 2), Ic.FWD10, a) { host.seekTo(st.t + 10) }; x += bs + 14 * u
-            text(c, fmt(tt) + " / " + fmt(ui.end), x, by + 5 * u, 14f, alphaOf(Color.WHITE, a))
-            if (st.seeking) text(c, "読み込み中…", x + 150 * u, by + 5 * u, 13f, alphaOf(ACCENT, a))
+            val time = fmt(tt) + " / " + fmt(ui.end); tp.textSize = 14 * u; val room = W - 16 * u - 3 * bs - 14 * u - x; val fit = min(1f, room / tp.measureText(time))
+            text(c, time, x, by + 5 * u, 14f * fit, alphaOf(Color.WHITE, a))
+            if (st.seeking && W > 560 * u) text(c, "読み込み中…", x + 150 * u, by + 5 * u, 13f, alphaOf(ACCENT, a))
             var rx = W - 16 * u - bs
             button(c, "set", 2, RectF(rx, by - bs / 2, rx + bs, by + bs / 2), Ic.GEAR, a) { panel = if (panel == Panel.SETTINGS) Panel.NONE else Panel.SETTINGS; panelScroll = 0f; focus = "s0" }; rx -= bs + 4 * u
             button(c, "chap", 2, RectF(rx, by - bs / 2, rx + bs, by + bs / 2), Ic.LIST, a) { openChapters() }; rx -= bs + 4 * u

@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -84,7 +85,6 @@ private fun Header() {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Brand()
-        Chip("LIBRARY", Palette.grass)
         Text("実況ライブラリ", color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.line))
@@ -196,7 +196,7 @@ private fun Section(t: String) = Text(
 /** Pixel-art cover, drawn from the episode palette (same idea as the web library). */
 @Composable
 fun Cover(pal: List<Color>, seed: Int, modifier: Modifier) {
-    Canvas(modifier) {
+    Canvas(modifier.clipToBounds()) {
         val cols = 60; val rows = 34; val px = size.width / cols; val py = size.height / rows
         drawRect(pal[0])
         var r = seed * 9301 + 49297
@@ -228,10 +228,10 @@ private fun EpisodeRow(ep: Episode, focusMod: Modifier, onClick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(ep.chip, if (ep.isSound) Palette.ion else Palette.grass)
-                Text(ep.minutes, color = Palette.dim, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                Text(ep.minutes, color = Palette.dim, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 1, softWrap = false)
                 if (!ep.isSound) { val pg = progressOf(ep.id)
-                    if (pg.done) Row(verticalAlignment = Alignment.CenterVertically) { Pic(Ic.CHECK, 11.dp, Palette.grass); Spacer(Modifier.width(3.dp)); Text("視聴済み", color = Palette.grass, fontSize = 11.sp) }
-                    else if (pg.frac > .01f) Text("続きから ${(pg.frac * 100).toInt()}%", color = Palette.gold, fontSize = 11.sp) }
+                    if (pg.done) Row(verticalAlignment = Alignment.CenterVertically) { Pic(Ic.CHECK, 11.dp, Palette.grass); Spacer(Modifier.width(3.dp)); Text("視聴済み", color = Palette.grass, fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                    else if (pg.frac > .01f) Text("${(pg.frac * 100).toInt()}%", color = Palette.gold, fontSize = 11.sp, maxLines = 1, softWrap = false) }
             }
             Text(ep.title, color = Palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text(ep.desc, color = Palette.dim, fontSize = 13.sp)

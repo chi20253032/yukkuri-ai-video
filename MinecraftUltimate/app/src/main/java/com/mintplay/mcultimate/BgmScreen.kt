@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -77,19 +79,22 @@ fun BgmScreen(tv: Boolean, onBack: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     val side = if (tv) 48.dp else 16.dp
-    Column(Modifier.fillMaxSize().background(Palette.void).padding(horizontal = side, vertical = if (tv) 27.dp else 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Btn("戻る", Modifier.focusRequester(first), Ic.BACK) { player.stop(); onBack() }
-            Spacer(Modifier.width(12.dp))
-            Text("BGM集", color = Palette.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
+    val controls: @Composable () -> Unit = {
             Btn(if (playing) "一時停止" else "再生") {
                 if (cur < 0) start(0) else if (playing) { player.pause(); playing = false } else { player.resume(); playing = true }
             }
             Spacer(Modifier.width(8.dp)); Btn("次へ") { next() }
             Spacer(Modifier.width(8.dp)); Btn(if (auto) "連続再生: オン" else "連続再生: オフ") { auto = !auto }
             Spacer(Modifier.width(8.dp)); Btn(if (shuffle) "シャッフル: オン" else "シャッフル: オフ") { shuffle = !shuffle }
+    }
+    Column(Modifier.fillMaxSize().background(Palette.void).padding(horizontal = side, vertical = if (tv) 27.dp else 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Btn("戻る", Modifier.focusRequester(first), Ic.BACK) { player.stop(); onBack() }
+            Spacer(Modifier.width(12.dp))
+            Text("BGM集", color = Palette.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            if (tv) { Spacer(Modifier.weight(1f)); controls() }
         }
+        if (!tv) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) { controls() }
         val now = tracks.getOrNull(cur)
         Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (now != null) { Pic(Ic.NOTE, 15.dp, now.color); Spacer(Modifier.width(8.dp)) }

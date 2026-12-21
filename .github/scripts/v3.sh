@@ -3,14 +3,14 @@
 TAG=$1; MODE=$2; shift 2
 PKG=com.mintplay.mcultimate; NV=$PKG/.NativeViewerActivity; mkdir -p shots
 if [ $MODE != update ]; then adb install -r -g apk/app-release.apk; fi
-adb shell settings put secure immersive_mode_confirmations confirmed; adb logcat -G 16M; adb logcat -c
+adb shell settings put secure immersive_mode_confirmations confirmed; adb shell settings put global hide_error_dialogs 1; adb logcat -G 16M; adb logcat -c
 jpg() { python3 -c "
 from PIL import Image;import base64,io,sys
 i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((int(sys.argv[2]),)*2);o=io.BytesIO();i.save(o,'JPEG',quality=int(sys.argv[3]));print(base64.b64encode(o.getvalue()).decode())" "$@"; }
 shot() { sleep ${2:-3}; adb exec-out screencap -p > shots/$1.png; echo "::group::SHOT_${TAG}_$1"; jpg shots/$1.png 1280 82; echo "::endgroup::"; }
 key() { for k in "$@"; do adb shell input keyevent KEYCODE_$k; sleep 1.2; done; }
 ready() { for i in $(seq 1 ${1:-90}); do adb logcat -d -s MU | grep -q "seek done" && return; sleep 2; done; echo "NOT READY"; }   # the jump has finished
-start() { adb shell am force-stop $PKG; adb logcat -c; adb shell am start -W -n $NV --es part $1 "${@:2}" >/dev/null; ready; sleep 6; }
+start() { adb shell am force-stop $PKG; adb logcat -c; adb shell am start -W -n $NV --es part $1 "${@:2}" >/dev/null; ready; [ -n "$LAND" ] && rot 1; sleep 3; }
 rot() { adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation $1; sleep 4; }
 SZ=$(adb shell wm size | tail -1 | awk '{print $3}'); W=${SZ%x*}; H=${SZ#*x}; [ $W -lt $H ] && { T=$W; W=$H; H=$T; }
 DEN=$(adb shell wm density | tail -1 | awk '{print $3}'); dp() { echo $(( $1 * DEN / 160 )); }
@@ -28,7 +28,7 @@ case $MODE in
     adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es open records >/dev/null; shot records 8
     adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity --es open bgm >/dev/null; shot bgm 8 ;;
   player)  # controls, settings, resume prompt, continue card, end prompt, long rewind
-    [ $TAG = phone ] && rot 1
+    [ $TAG = phone ] && LAND=1
     start p6 --ef seek 5900; shot play; adb shell input tap $((W/2)) $((H/3)); shot bar 1
     key MEDIA_PAUSE; key DPAD_UP; shot chapters; key BACK; key DPAD_RIGHT DPAD_CENTER; shot settings; for i in $(seq 15); do adb shell input keyevent KEYCODE_DPAD_DOWN; done; shot settings_end; key BACK
     adb logcat -c; key 1; ready; shot rewind 2; adb logcat -c; key 9; sleep .5; shot seeking 0; ready
@@ -36,16 +36,16 @@ case $MODE in
     adb logcat -c; adb shell am start -W -n $NV --es part p6 >/dev/null; ready; shot resume 5
     start p1 --ef seek 1190; shot end 20 ;;
   photo)
-    [ $TAG = phone ] && rot 1
+    [ $TAG = phone ] && LAND=1
     start p4 --ef seek 1180
     if [ $TAG = phone ]; then adb shell input tap $((W/2)) $((H/3)); sleep .6; adb shell input tap $((W-$(dp 82))) $(dp 32); shot free1 2; adb shell input swipe $((W/3)) $((H/2)) $((W*2/3)) $((H/3)) 600; shot free2 2
       adb shell input tap $((W/2)) $((H/3)); sleep .6; adb shell input tap $((W-$(dp 34))) $(dp 32); shot photo1 3; adb shell input swipe $((W*2/3)) $((H/2)) $((W/3)) $((H/2)) 600
       adb shell input tap $((W/2-$(dp 90))) $((H-$(dp 44))); adb shell input tap $((W/2-$(dp 90))) $((H-$(dp 44))); adb shell input tap $((W/2-$(dp 90))) $((H-$(dp 44))); shot photo2; adb shell input tap $((W/2)) $((H-$(dp 44))); shot saved 2
-    else key DPAD_CENTER DPAD_UP DPAD_UP; shot focus_top 0; fi
+    else key DPAD_DOWN DPAD_UP DPAD_UP; shot focus_top 0; key DPAD_RIGHT DPAD_RIGHT; shot focus_photo 0; key DPAD_CENTER; shot photo1; key DPAD_LEFT DPAD_LEFT DPAD_UP; shot photo2; key DPAD_CENTER; shot saved 2; fi
     sleep 8; adb shell ls -l /sdcard/Pictures/MinecraftUltimate; for f in $(adb shell ls /sdcard/Pictures/MinecraftUltimate | tr -d '\r'); do adb pull /sdcard/Pictures/MinecraftUltimate/$f shots/photo_out.png; echo "::group::SHOT_photo_out"; jpg shots/photo_out.png 1280 85; echo "::endgroup::"; done ;;
   portrait)
     rot 0; start p5 --ef seek 1620; shot pt_play; adb shell input tap $((H/2)) $(( $(dp 24) + H*9/32 )); shot pt_bar 1; rot 1; shot pt_land 6; rot 0; shot pt_back 6 ;;
-  look) [ $TAG = phone ] && rot 1; for q in "$@"; do start ${q%%:*} --ef seek ${q#*:}; shot look_${q%%:*}_${q#*:} 4; done ;;
+  look) [ $TAG = phone ] && LAND=1; for q in "$@"; do start ${q%%:*} --ef seek ${q#*:}; shot look_${q%%:*}_${q#*:} 4; done ;;
   soak) # fast playback for a long stretch: part rate minutes
     start $1 --ef seek 0 --ef rate $2; for i in $(seq 1 $(($3*2))); do sleep 30; adb shell pidof $PKG >/dev/null || { echo "PROCESS GONE"; break; }; done; shot soak_end 1
     adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS|Graphics|Native Heap|Java Heap" | head ;;

@@ -123,7 +123,7 @@ class HudView(ctx: Context, val ui: EpisodeUi, val st: HudState) : View(ctx) {
                     Icons.draw(c, if (dn) Ic.CHECK else Ic.BOX, 25 * u, y - 6.5f * u, 12 * u, col); text(c, o.l, 36 * u, y - 2 * u, 13f, col) }
             }
             // clock / coords
-            text(c, "X ${st.bx}  Y ${st.by}  Z ${st.bz}", W - 12 * u, 24 * u, 12f, Color.WHITE, Paint.Align.RIGHT)
+            if (st.bar < .05f) text(c, "X ${st.bx}  Y ${st.by}  Z ${st.bz}", W - 12 * u, 24 * u, 12f, Color.WHITE, Paint.Align.RIGHT)
             // hearts
             val lift = 104 * u * bar; val hx = W / 2 - 150 * u; val hy = H - 74 * u - lift
             for (h in 0 until 10) { val cl = if (st.hp >= 2 * h + 2) 0xFFE53935.toInt() else if (st.hp >= 2 * h + 1) 0xFFEF9A9A.toInt() else 0x55FFFFFF
