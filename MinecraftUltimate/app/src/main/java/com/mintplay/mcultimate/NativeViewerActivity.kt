@@ -276,7 +276,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 if (bb != null && bb.first != bossWas) { if (sinceSeek > 1 && playing && introduced.add(bb.first)) { introDue = true; android.util.Log.i("MU", "boss in ${bb.first} t=${sm.simT}") }; hs.introName = bb.first; bossWas = bb.first }
                 else if (bb == null && bossWas.isNotEmpty()) { if (playing && sm.mobs.any { !it.alive() && it.dead < 1 && it.maxHp >= 12 }) { android.util.Log.i("MU", "boss down $bossWas t=${sm.simT}"); if (pset.bossFx && sm.mobs.none { it.alive() && it.maxHp == 12.0 }) slow = 1.9; records.addBoss(bossWas); achieve() }; bossWas = "" }
                 // a chapter title at the same moment goes first
-                if (introDue && bb != null && ui?.cards?.none { sm.simT >= it.t && sm.simT - it.t < 5.2 } != false) { introDue = false; hs.introAt = SystemClock.uptimeMillis() }
+                if (introDue && bb != null && ui?.cards?.none { sm.simT >= it.t && sm.simT - it.t < 5.2 } != false && ui?.banners?.none { sm.simT >= it.t && sm.simT - it.t < 3.4 } != false) { introDue = false; hs.introAt = SystemClock.uptimeMillis() }
                 hs.bossFrac = bb?.second ?: -1.0; hs.bossName = bb?.first ?: ""
                 ui?.let { u -> narr?.update(u, sm.simT, playing && !hs.seeking) }
                 val mk = if (playing && !hs.seeking) sm.moodAt(sm.simT) else ""
