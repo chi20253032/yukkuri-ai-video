@@ -56,6 +56,9 @@ print('FPS',sys.argv[1],b[0]/25,b[1][:50])" "$1"; }
     adb shell wm size 360x640; adb shell wm density 160   # small screen: the emulator draws on the CPU, so only then enough frames for a comparison
     for x in "all 1 rsa" "none 1 -" "reflect 1 r" "rays 1 s" "ao 1 a" "saver 2 -" "none2 1 -" "all2 1 rsa"; do set -- $1 $2 $x; start $1 --ef seek $2 --ei q $4 --es fx "$5"; rot 1; sleep 3; m $3; done
     adb shell dumpsys window displays | grep -m1 cur= ;;
+  top) # who uses the CPU while a part plays
+    start $1 --ef seek $2; sleep 40; for k in 1 2; do adb shell top -H -b -n 1 -m 22 -d 5 -o PID,TID,%CPU,CMD,NAME | tail -23; echo; adb shell top -b -n 1 -m 10 | tail -11; sleep 8; done
+    adb logcat -d -s MU | grep frame | tail; adb shell uptime ;;
   soak) # fast playback for a long stretch: part rate minutes
     start $1 --ef seek 0 --ef rate $2; for i in $(seq 1 $(($3*2))); do sleep 30; adb logcat -d -s MU | grep -q 'SOAK t=71[0-9][0-9]\|SOAK t=7200' && break; adb shell pidof $PKG >/dev/null || { echo "PROCESS GONE"; break; }; done; shot soak_end 1
     adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS|Graphics|Native Heap|Java Heap" | head ;;
