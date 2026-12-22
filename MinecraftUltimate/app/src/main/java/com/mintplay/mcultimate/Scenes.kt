@@ -21,7 +21,7 @@ class Scene(val part: String, val t: Int, val title: String, val boss: Boolean =
 
 object Scenes {
     val all = listOf(
-        Scene("p1", 460, "海辺の草原"), Scene("p1", 660, "ダイヤ発見"), Scene("p1", 800, "はじめての夜"), Scene("p1", 1010, "わが家と塔づくり"), Scene("p1", 1060, "ミントタワー"), Scene("p1", 1095, "ゾンビキング", true),
+        Scene("p1", 460, "海辺の草原"), Scene("p1", 660, "ダイヤ発見"), Scene("p1", 800, "はじめての夜"), Scene("p1", 1010, "わが家と塔づくり"), Scene("p1", 1060, "ミントタワー"), Scene("p1", 1084, "ゾンビキング", true),
         Scene("p2", 310, "ネザーに到着"), Scene("p2", 440, "溶岩の川を渡る"), Scene("p2", 500, "ガスト襲来", true), Scene("p2", 690, "ネザー要塞"), Scene("p2", 780, "ブレイズ戦", true),
         Scene("p3", 340, "ストロングホールド"), Scene("p3", 610, "エンドポータル起動"), Scene("p3", 710, "ドラゴンの咆哮"), Scene("p3", 1150, "空中戦", true), Scene("p3", 1500, "エンダードラゴン決戦", true),
         Scene("p4", 200, "虚空のブリッジ"), Scene("p4", 505, "エンドシティ"), Scene("p4", 1180, "エリトラ飛行"), Scene("p4", 2990, "ウィザー戦", true), Scene("p4", 3450, "ビーコン点灯"),

@@ -216,7 +216,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
             if (sm.simT < target) return true
             sliceEnd = 0L
             settleLog = "seek done $part $target from $seekFrom in ${SystemClock.uptimeMillis() - seekT0} ms saves=${rw!!.count} err=${rw!!.error}"; settle = 2
-            introDue = false; target = -1.0; wr.rebuildDirty(99999); sm.updateCamera(0.0, sm.simT, true); acc = 0.0; last = 0L; sinceSeek = 0.0; bossWas = ""; slow = 0.0
+            introDue = false; introduced.clear(); target = -1.0; wr.rebuildDirty(99999); sm.updateCamera(0.0, sm.simT, true); acc = 0.0; last = 0L; sinceSeek = 0.0; bossWas = ""; slow = 0.0
             if (freeCam.on) freeCam.enter()
             ui?.let { narr?.resync(it, sm.simT) }
             return false
@@ -274,7 +274,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 val bb = sm.bossBar(sm.simT)
                 // boss entrances get a name card; a defeat seen live gets slow motion and goes into the records
                 if (bb != null && bb.first != bossWas) { if (sinceSeek > 1 && playing && introduced.add(bb.first)) { introDue = true; android.util.Log.i("MU", "boss in ${bb.first} t=${sm.simT}") }; hs.introName = bb.first; bossWas = bb.first }
-                else if (bb == null && bossWas.isNotEmpty()) { if (playing && sm.mobs.any { !it.alive() && it.maxHp >= 60 && it.dead < 1 }) { android.util.Log.i("MU", "boss down $bossWas t=${sm.simT}"); if (pset.bossFx) slow = 1.9; records.addBoss(bossWas); achieve() }; bossWas = "" }
+                else if (bb == null && bossWas.isNotEmpty()) { if (playing && sm.mobs.any { !it.alive() && it.dead < 1 && it.maxHp >= 12 }) { android.util.Log.i("MU", "boss down $bossWas t=${sm.simT}"); if (pset.bossFx && sm.mobs.none { it.alive() && it.maxHp == 12.0 }) slow = 1.9; records.addBoss(bossWas); achieve() }; bossWas = "" }
                 // a chapter title at the same moment goes first
                 if (introDue && bb != null && ui?.cards?.none { sm.simT >= it.t && sm.simT - it.t < 5.2 } != false) { introDue = false; hs.introAt = SystemClock.uptimeMillis() }
                 hs.bossFrac = bb?.second ?: -1.0; hs.bossName = bb?.first ?: ""

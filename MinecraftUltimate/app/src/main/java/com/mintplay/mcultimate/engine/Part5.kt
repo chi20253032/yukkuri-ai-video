@@ -719,6 +719,11 @@ class Part5(world: World, gen: JSONObject, fx: Fx) : Sim45(world, gen, fx) {
             intArrayOf(0, 0, 0, inv["cobble"] ?: 0, inv["arrow"] ?: 0, inv["rocket"] ?: 0, if ((inv["elytra"] ?: 0) > 0) 1 else 0, inv["emerald"] ?: 0, inv["skull"] ?: 0), sel)
     }
 
+    /** Not in the web version: the elder guardian and the evokers get a health bar like the bosses of the other parts. */
+    override fun bossBar(t: Double): Pair<String, Double>? {
+        val m = mobs.firstOrNull { it.alive() && (it is Guardian && it.elder && t >= T("elder") || it is Illager && it.kind == "evok") } ?: return null
+        return (if (m is Guardian) "エルダーガーディアン" else "エヴォーカー") to max(0.0, m.hp / m.maxHp)
+    }
     override fun moodAt(t: Double): String {
         val k = listOf("beach" to "calm", "warpO" to "build", "g1-6" to "wonder", "sponge" to "battle", "elder" to "cave", "elderK" to "boss", "warpF" to "wonder", "mIn" to "night", "m1" to "cave",
             "bridge" to "battle", "evoker" to "cave", "evK" to "boss", "exitM" to "calm", "horn" to "calm", "w3" to "battle", "rvK" to "boss", "warpC" to "victory", "shriek" to "cave", "seal" to "boss",

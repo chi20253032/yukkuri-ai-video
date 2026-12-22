@@ -134,7 +134,7 @@ float low=smoothstep(.5,.0,sunD.y)*smoothstep(-.15,.03,sunD.y);
 lit*=mix(vec3(1.),mix(vec3(1.06,1.0,.92),vec3(1.4,.8,.5),low),sun*day*vL.y);
 lit=mix(lit,lit*vec3(.92,.88,1.08),low*(1.-sun)*.5*vL.y);
 float gr=fract(sin(dot(floor(vW-nrm*.01),vec3(12.9898,78.233,37.719)))*43758.5453);
-vec3 col=t.rgb*lit*(.955+.09*gr);
+float mir=0.;vec3 col=t.rgb*lit*(.955+.09*gr);
 if(vUw>.5){vec2 q=vW.xz*1.15+vW.y*.2;float c1=sin(q.x*1.7+uTime*1.2+sin(q.y*1.3+uTime*.8)*1.6);float c2=sin(q.y*1.9-uTime*1.0+sin(q.x*1.1-uTime*.6)*1.6);
 float ca=pow(1.-abs(c1+c2)*.5,7.);float up=max(nrm.y,0.)*.8+.35;
 col=col*vec3(.78,.93,1.02)+t.rgb*vec3(.45,.75,.8)*ca*up*(.25+.75*day)*(.4+.6*vL.y)*1.3;}
@@ -143,7 +143,7 @@ if(uHQ>.5&&nrm.y>.5){vec3 V=normalize(uCam-vW);
 vec2 q=vW.xz;vec3 n2=normalize(vec3(.07*sin(q.x*2.3+uTime*1.7)+.05*sin(q.y*3.1-uTime*1.3+q.x),1.,.07*cos(q.y*2.1+uTime*1.5)+.05*sin(q.x*2.9+uTime*1.1)));
 float fr=pow(1.-max(dot(V,n2),0.),4.);vec3 R=reflect(-V,n2);vec3 sk=mix(uSkyB,uSkyT,pow(clamp(R.y,0.,1.),.5));
 float rk=clamp(fr*.75,0.,.75)*vL.y;vec3 rc=sk*.95;
-if(uSSR>.5&&V.y>0.&&vL.z<.5){vec3 n3=normalize(vec3(n2.x*.35,1.,n2.z*.35));vec4 h=ssr(vW,reflect(-V,n3));rc=mix(rc,h.rgb,h.a);rk=mix(rk,clamp(.12+fr*.8,0.,.85),h.a);}
+if(uSSR>.5&&V.y>0.&&vL.z<.5){vec3 n3=normalize(vec3(n2.x*.35,1.,n2.z*.35));vec4 h=ssr(vW,reflect(-V,n3));rc=mix(rc,h.rgb,h.a);rk=mix(rk,clamp(.34+fr*.9,0.,.88),h.a);mir=h.a*rk;}
 col=mix(col,rc,rk);
 float g=pow(max(dot(R,sunD),0.),140.)*smoothstep(-.02,.2,sunD.y)*vL.y;col+=vec3(1.,.93,.78)*g*2.2*day;}}
 float l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,1.12);
@@ -151,7 +151,7 @@ col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14)*1.08;
 float fz=smoothstep(uFogR.x,uFogR.y,vD);fz=fz*fz*(3.-2.*fz);
 vec3 fogc=uFogC;if(low>0.){float tow=pow(max(dot(normalize(vW-uCam),sunD),0.),2.);fogc=mix(fogc,fogc*vec3(1.25,.82,.62)+vec3(.1,.03,0.),low*tow);}
 col=mix(col,fogc,fz);float a=uAlpha;
-if(uAlpha<.99&&uHQ>.5){vec3 V=normalize(uCam-vW);a=mix(uAlpha,.9,pow(1.-abs(dot(V,nrm)),3.)*.8);}
+if(uAlpha<.99&&uHQ>.5){vec3 V=normalize(uCam-vW);a=mix(uAlpha,.9,pow(1.-abs(dot(V,nrm)),3.)*.8);a=mix(a,1.,mir*.8);}
 fragColor=vec4(col,a);}"""
 
         const val SKY_VS = """#version 300 es
@@ -440,7 +440,7 @@ uniform vec3 diffuse; uniform float opacity; out vec4 fragColor; void main(){fra
             Matrix.multiplyMV(q, 0, vp, 0, floatArrayOf((camPos.x + d.x * 250).toFloat(), (camPos.y + d.y * 250).toFloat(), (camPos.z + d.z * 250).toFloat(), 1f), 0)
             if (q[3] > 0) {
                 val sx = q[0] / q[3] * .5 + .5; val sy = q[1] / q[3] * .5 + .5; val off = maxOf(0.0, maxOf(kotlin.math.abs(sx - .5), kotlin.math.abs(sy - .5)) - .5)
-                raysOn = clamp(1 - off / .45, 0.0, 1.0) * sstep(-.06, .1, d.y) * env.sunOpacity * (.2 + .22 * (1 - sstep(.1, .7, d.y)))
+                raysOn = clamp(1 - off / .45, 0.0, 1.0) * sstep(-.06, .1, d.y) * env.sunOpacity * (.3 + .3 * (1 - sstep(.1, .7, d.y)))
                 if (raysOn > .005) { glBindFramebuffer(GL_FRAMEBUFFER, rFbo); glViewport(0, 0, maxOf(1, w / 4), maxOf(1, h / 4)); glUseProgram(raysP); bind(raysP, "dep", 0, cpDep)
                     glUniform2f(glGetUniformLocation(raysP, "sun"), sx.toFloat(), sy.toFloat()); u1(raysP, "asp", w.toDouble() / h); full.draw() }
             }
