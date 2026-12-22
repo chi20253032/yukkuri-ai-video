@@ -21,6 +21,10 @@ case $MODE in
     for a in "$@"; do p=${a%%:*}; adb shell am force-stop $PKG; adb shell am start -W -n $NV --es part $p --es shots "${a#*:}" >/dev/null
       D=/sdcard/Android/data/$PKG/files/shots; for i in $(seq 1 240); do adb shell ls $D/$p.done >/dev/null 2>&1 && break; sleep 4; done
       for f in $(adb shell ls $D | tr -d '\r' | grep "^${p}_"); do adb pull $D/$f shots/$f >/dev/null; echo "::group::SHOT_$f"; jpg shots/$f ${PX:-640} 90; echo "::endgroup::"; done; done ;;
+  ab) # same frame with no / each / all effects: args part:t ...
+    for a in "$@"; do p=${a%%:*}; t=${a#*:}; for x in - r s a rsa; do adb shell am force-stop $PKG; adb shell rm -rf /sdcard/Android/data/$PKG/files/shots; adb shell am start -W -n $NV --es part $p --es shots $t --ei q 1 --es fx "$x" >/dev/null
+      D=/sdcard/Android/data/$PKG/files/shots; for i in $(seq 1 100); do adb shell ls $D/$p.done >/dev/null 2>&1 && break; sleep 2; done
+      adb pull $D/${p}_$t.png shots/ab.png >/dev/null; echo "::group::SHOT_ab_${p}_${t}_$x"; jpg shots/ab.png 1280 92; echo "::endgroup::"; done; done ;;
   home)
     [ $TAG = phone ] && rot 0
     adb shell am start -W -n $PKG/.MainActivity >/dev/null; shot home1 12

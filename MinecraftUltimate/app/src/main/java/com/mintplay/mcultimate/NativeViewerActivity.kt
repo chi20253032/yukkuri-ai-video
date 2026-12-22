@@ -152,7 +152,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
         lateinit var wr: WorldRenderer; lateinit var env: Env; val cam = CamState()
         var endT = 1200.0; var w = 1; var h = 1; val t0 = SystemClock.uptimeMillis()
         var done = false; var frameN = 0
-        var rw: Rewind? = null; var settle = 0; var sliceEnd = 0L; var settleLog = ""; var target = -1.0; var seekFrom = 0.0; var seekT0 = 0L; var drawn = 0; var sinceSeek = 0.0
+        var rw: Rewind? = null; var introDue = false; var settle = 0; var sliceEnd = 0L; var settleLog = ""; var target = -1.0; var seekFrom = 0.0; var seekT0 = 0L; var drawn = 0; var sinceSeek = 0.0
         var watchAcc = 0.0; var bossWas = ""; var slow = 0.0; val introduced = HashSet<String>(); var shotI = 0; var soakT = 0L
         var fpsFrames = 0; var fpsT0 = 0L; var slowSecs = 0
         var wx: Weather? = null; var lastStrike = -1.0; var doneSaved = false
@@ -216,7 +216,7 @@ class NativeViewerActivity : Activity(), PlayerHost {
             if (sm.simT < target) return true
             sliceEnd = 0L
             settleLog = "seek done $part $target from $seekFrom in ${SystemClock.uptimeMillis() - seekT0} ms saves=${rw!!.count} err=${rw!!.error}"; settle = 2
-            target = -1.0; wr.rebuildDirty(99999); sm.updateCamera(0.0, sm.simT, true); acc = 0.0; last = 0L; sinceSeek = 0.0; bossWas = ""; slow = 0.0
+            introDue = false; target = -1.0; wr.rebuildDirty(99999); sm.updateCamera(0.0, sm.simT, true); acc = 0.0; last = 0L; sinceSeek = 0.0; bossWas = ""; slow = 0.0
             if (freeCam.on) freeCam.enter()
             ui?.let { narr?.resync(it, sm.simT) }
             return false
@@ -228,7 +228,9 @@ class NativeViewerActivity : Activity(), PlayerHost {
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, cw, ch, 0, GL_RGBA, GL_UNSIGNED_BYTE, null)
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glGenFramebuffers(1, fb, 0); glBindFramebuffer(GL_FRAMEBUFFER, fb[0])
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tx[0], 0)
-            wr.hq = true; wr.shadowSize = 2048; wr.bloom = true; wr.fxReflect = true; wr.fxRays = true; wr.fxAo = true
+            wr.hq = true; wr.shadowSize = 2048; wr.bloom = true
+            // photos always get every effect; the measuring option keeps its chosen set
+            val pick = intent.hasExtra("q"); wr.fxReflect = !pick || pset.fxReflect; wr.fxRays = !pick || pset.fxRays; wr.fxAo = !pick || pset.fxAo
             wr.outFbo = fb[0]; wr.render(c, t, s, cw, ch, sim!!.roots, parts); wr.outFbo = 0
             glBindFramebuffer(GL_FRAMEBUFFER, fb[0]); val px = ByteBuffer.allocateDirect(cw * ch * 4); glPixelStorei(GL_PACK_ALIGNMENT, 1); glReadPixels(0, 0, cw, ch, GL_RGBA, GL_UNSIGNED_BYTE, px)
             glBindFramebuffer(GL_FRAMEBUFFER, 0); glDeleteFramebuffers(1, fb, 0); glDeleteTextures(1, tx, 0)
@@ -271,8 +273,10 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 val eye = if (freeCam.on) freeCam.pos else sm.renderPos; val eyeL = if (freeCam.on) freeCam.look else sm.cam.look
                 val bb = sm.bossBar(sm.simT)
                 // boss entrances get a name card; a defeat seen live gets slow motion and goes into the records
-                if (bb != null && bb.first != bossWas) { if (sinceSeek > 1 && playing && introduced.add(bb.first)) { hs.introAt = SystemClock.uptimeMillis(); android.util.Log.i("MU", "boss in ${bb.first} t=${sm.simT}") }; hs.introName = bb.first; bossWas = bb.first }
+                if (bb != null && bb.first != bossWas) { if (sinceSeek > 1 && playing && introduced.add(bb.first)) { introDue = true; android.util.Log.i("MU", "boss in ${bb.first} t=${sm.simT}") }; hs.introName = bb.first; bossWas = bb.first }
                 else if (bb == null && bossWas.isNotEmpty()) { if (playing && sm.mobs.any { !it.alive() && it.maxHp >= 60 && it.dead < 1 }) { android.util.Log.i("MU", "boss down $bossWas t=${sm.simT}"); if (pset.bossFx) slow = 1.9; records.addBoss(bossWas); achieve() }; bossWas = "" }
+                // a chapter title at the same moment goes first
+                if (introDue && bb != null && ui?.cards?.none { sm.simT >= it.t && sm.simT - it.t < 5.2 } != false) { introDue = false; hs.introAt = SystemClock.uptimeMillis() }
                 hs.bossFrac = bb?.second ?: -1.0; hs.bossName = bb?.first ?: ""
                 ui?.let { u -> narr?.update(u, sm.simT, playing && !hs.seeking) }
                 val mk = if (playing && !hs.seeking) sm.moodAt(sm.simT) else ""
