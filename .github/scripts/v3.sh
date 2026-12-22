@@ -56,6 +56,9 @@ print('FPS',sys.argv[1],b[0]/25,b[1][:50])" "$1"; }
     adb shell wm size 360x640; adb shell wm density 160   # small screen: the emulator draws on the CPU, so only then enough frames for a comparison
     for x in "all 1 rsa" "none 1 -" "reflect 1 r" "rays 1 s" "ao 1 a" "saver 2 -" "none2 1 -" "all2 1 rsa"; do set -- $1 $2 $x; start $1 --ef seek $2 --ei q $4 --es fx "$5"; rot 1; sleep 3; m $3; done
     adb shell dumpsys window displays | grep -m1 cur= ;;
+  boss) # part, seek just before, "in" or "down": waits for the moment, then a burst of pictures
+    start $1 --ef seek $2; for i in $(seq 1 400); do adb logcat -d -s MU | grep -q "boss $3" && break; sleep .5; done; adb logcat -d -s MU | grep boss
+    for k in 1 2 3; do shot boss_$1_$3$k 0.2; done ;;
   top) # who uses the CPU while a part plays
     start $1 --ef seek $2; sleep 40; for k in 1 2; do adb shell top -H -b -n 1 -m 22 -d 5 -o PID,TID,%CPU,CMD,NAME | tail -23; echo; adb shell top -b -n 1 -m 10 | tail -11; sleep 8; done
     adb logcat -d -s MU | grep frame | tail; adb shell uptime ;;

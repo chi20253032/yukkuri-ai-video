@@ -22,7 +22,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: echo "VER=3.0.$(( ${{ github.run_number }} - 18 ))" >> $GITHUB_ENV
       - name: Smoke test (every part runs to the end)
-        run: chmod +x gradlew && tools/check-all.sh /tmp/checks 3 60
+        run: chmod +x gradlew && python3 ../.github/scripts/check-scenes.py && tools/check-all.sh /tmp/checks 3 60
       - run: chmod +x gradlew && ./gradlew assembleRelease --build-cache --parallel
         env:
           RUN_NUMBER: "${{ github.run_number }}"

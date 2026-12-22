@@ -271,8 +271,8 @@ class NativeViewerActivity : Activity(), PlayerHost {
                 val eye = if (freeCam.on) freeCam.pos else sm.renderPos; val eyeL = if (freeCam.on) freeCam.look else sm.cam.look
                 val bb = sm.bossBar(sm.simT)
                 // boss entrances get a name card; a defeat seen live gets slow motion and goes into the records
-                if (bb != null && bb.first != bossWas) { if (sinceSeek > 1 && playing && introduced.add(bb.first)) hs.introAt = SystemClock.uptimeMillis(); hs.introName = bb.first; bossWas = bb.first }
-                else if (bb == null && bossWas.isNotEmpty()) { if (playing && sm.mobs.any { !it.alive() && it.maxHp >= 60 && it.dead < 1 }) { if (pset.bossFx) slow = 1.9; records.addBoss(bossWas); achieve() }; bossWas = "" }
+                if (bb != null && bb.first != bossWas) { if (sinceSeek > 1 && playing && introduced.add(bb.first)) { hs.introAt = SystemClock.uptimeMillis(); android.util.Log.i("MU", "boss in ${bb.first} t=${sm.simT}") }; hs.introName = bb.first; bossWas = bb.first }
+                else if (bb == null && bossWas.isNotEmpty()) { if (playing && sm.mobs.any { !it.alive() && it.maxHp >= 60 && it.dead < 1 }) { android.util.Log.i("MU", "boss down $bossWas t=${sm.simT}"); if (pset.bossFx) slow = 1.9; records.addBoss(bossWas); achieve() }; bossWas = "" }
                 hs.bossFrac = bb?.second ?: -1.0; hs.bossName = bb?.first ?: ""
                 ui?.let { u -> narr?.update(u, sm.simT, playing && !hs.seeking) }
                 val mk = if (playing && !hs.seeking) sm.moodAt(sm.simT) else ""
